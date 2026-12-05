@@ -1,15 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../services/chat_controller.dart';
 import '../services/settings.dart';
 import '../theme/sv_theme.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/matrix.dart';
+import '../widgets/messages.dart';
 import '../widgets/photo_picker.dart';
 import 'brevet_screen.dart';
 import 'reviser_screen.dart';
@@ -57,16 +53,25 @@ class _ChatScreenState extends State<ChatScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('⚠️ ${ctrl.error}')));
       ctrl.error = null;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
-    });
+    // On ne suit la réponse que si elle est déjà en bas : elle peut remonter
+    // lire le début pendant que la suite s'écrit.
+    final enBas = !scroll.hasClients || scroll.position.pixels >= scroll.position.maxScrollExtent - 140;
+    if (enBas || _forcerBas) {
+      _forcerBas = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
+      });
+    }
   }
+
+  bool _forcerBas = false;
 
   Future<void> _send() async {
     final text = input.text;
     final ph = List.of(photos);
     if (text.trim().isEmpty && ph.isEmpty) return;
     input.clear();
+    _forcerBas = true;
     setState(photos.clear);
     await ctrl.envoyer(text, photos: ph);
   }
@@ -83,37 +88,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
 
-  void _choisirModele() {
-    final sv = context.sv;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: sv.surfaceRaised,
-      builder: (_) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(height: 12),
-          Text('Modèle', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          for (final e in Settings.modeles.entries)
-            ListTile(
-              title: Text('Claude ${e.value.$1}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(e.value.$2),
-              trailing: Settings.instance.model == e.key ? Icon(Icons.check, color: sv.accent) : null,
-              onTap: () {
-                Settings.instance.setModel(e.key);
-                Navigator.of(context).pop();
-              },
-            ),
-          const SizedBox(height: 8),
-        ]),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final sv = context.sv;
     final msgs = ctrl.conv?.messages.where((m) => m.role != 'system').toList() ?? [];
     final vide = msgs.isEmpty && !ctrl.busy;
-    final modele = Settings.modeles[Settings.instance.model]?.$1 ?? Settings.instance.model;
 
     return Scaffold(
       drawer: const AppDrawer(),
@@ -122,20 +100,8 @@ class _ChatScreenState extends State<ChatScreen> {
           builder: (c) => IconButton(icon: const Icon(Icons.menu_rounded), onPressed: () => Scaffold.of(c).openDrawer()),
         ),
         centerTitle: true,
-        title: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: _choisirModele,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(vide ? 'Nanoune AI' : (ctrl.conv?.titre ?? 'Nanoune AI'),
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-              const SizedBox(width: 6),
-              Text(modele, style: GoogleFonts.jetBrainsMono(fontSize: 12, color: sv.accent)),
-              Icon(Icons.expand_more, size: 18, color: sv.inkMuted),
-            ]),
-          ),
-        ),
+        title: Text(vide ? 'Nanoune AI' : (ctrl.conv?.titre ?? 'Nanoune AI'),
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         actions: [
           IconButton(
             tooltip: 'Nouvelle conversation',
@@ -154,13 +120,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   children: [
                     for (var i = 0; i < msgs.length; i++)
                       msgs[i].role == 'user'
-                          ? _MessageUser(text: msgs[i].displayText, images: msgs[i].images)
-                          : _MessageIA(
+                          ? MessageUser(text: msgs[i].displayText, images: msgs[i].images)
+                          : MessageIA(
                               text: msgs[i].displayText,
                               dernier: i == msgs.length - 1 && !ctrl.busy,
                               onRetry: ctrl.relancer,
                             ),
-                    if (ctrl.busy) _MessageIA(text: ctrl.streaming, enCours: true),
+                    if (ctrl.busy) MessageIA(text: ctrl.streaming, enCours: true),
                   ],
                 ),
         ),
@@ -171,9 +137,10 @@ class _ChatScreenState extends State<ChatScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               children: [
-                _Suggestion('📸', 'Photo d\'un exercice', _photo),
-                _Suggestion('🎓', 'Sujet de brevet', () => _push(const BrevetScreen())),
+                _Suggestion('🎙️', 'Parler au prof', _voice),
                 _Suggestion('🎤', 'Oral du brevet', () => _push(const BrevetScreen(onglet: 1))),
+                _Suggestion('🎓', 'Réviser le brevet', () => _push(const BrevetScreen())),
+                _Suggestion('📸', 'Photo d\'un exercice', _photo),
                 _Suggestion('🧠', 'Réviser un cours', () => _push(const ReviserScreen())),
                 _Suggestion('💡', 'Explique-moi…', () {
                   input.text = 'Explique-moi ';
@@ -353,11 +320,15 @@ class _Composer extends StatelessWidget {
                   style: IconButton.styleFrom(backgroundColor: sv.accent, foregroundColor: sv.onTeal),
                 )
               else
-                IconButton.filled(
-                  tooltip: 'Parler',
+                FilledButton.icon(
                   onPressed: onVoice,
-                  icon: const Icon(Icons.graphic_eq),
-                  style: IconButton.styleFrom(backgroundColor: sv.teal, foregroundColor: sv.onTeal),
+                  icon: const Icon(Icons.graphic_eq, size: 20),
+                  label: const Text('PARLER'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: const StadiumBorder(),
+                  ),
                 ),
             ]),
           ),
@@ -367,110 +338,3 @@ class _Composer extends StatelessWidget {
   }
 }
 
-class _MessageUser extends StatelessWidget {
-  final String text;
-  final List<String> images;
-  const _MessageUser({required this.text, this.images = const []});
-
-  @override
-  Widget build(BuildContext context) {
-    final sv = context.sv;
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Container(
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
-        margin: const EdgeInsets.only(top: 14, bottom: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        decoration: BoxDecoration(color: sv.tealSoft, borderRadius: BorderRadius.circular(20)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          for (final p in images)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(p), height: 150, fit: BoxFit.cover)),
-            ),
-          if (text.isNotEmpty) SelectableText(text, style: TextStyle(color: sv.ink, fontSize: 16, height: 1.4)),
-        ]),
-      ),
-    );
-  }
-}
-
-/// Réponse de l'IA : pleine largeur, sans bulle, comme dans Claude.
-class _MessageIA extends StatelessWidget {
-  final String text;
-  final bool enCours;
-  final bool dernier;
-  final VoidCallback? onRetry;
-  const _MessageIA({required this.text, this.enCours = false, this.dernier = false, this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    final sv = context.sv;
-    final mono = GoogleFonts.jetBrainsMono(fontSize: 13.5, color: sv.ink);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (enCours && text.isEmpty)
-          Row(children: [
-            ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.asset('assets/logo.png', width: 22)),
-            const SizedBox(width: 10),
-            GlitchText('Réflexion…', style: GoogleFonts.jetBrainsMono(fontSize: 14, color: sv.accent)),
-          ])
-        else
-          MarkdownBody(
-            data: text,
-            selectable: true,
-            styleSheet: MarkdownStyleSheet(
-              p: TextStyle(fontSize: 16, height: 1.55, color: sv.ink),
-              listBullet: TextStyle(fontSize: 16, color: sv.ink),
-              h1: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: sv.ink),
-              h2: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: sv.ink),
-              h3: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: sv.ink),
-              strong: TextStyle(fontWeight: FontWeight.w800, color: sv.ink),
-              code: mono.copyWith(backgroundColor: sv.surfaceRaised),
-              codeblockDecoration: BoxDecoration(color: sv.surfaceRaised, borderRadius: BorderRadius.circular(10), border: Border.all(color: sv.line)),
-              blockquoteDecoration: BoxDecoration(border: Border(left: BorderSide(color: sv.accent, width: 3))),
-              blockquotePadding: const EdgeInsets.only(left: 12),
-              tableBorder: TableBorder.all(color: sv.line),
-              tableHead: TextStyle(fontWeight: FontWeight.w700, color: sv.ink),
-              tableBody: TextStyle(color: sv.ink),
-              horizontalRuleDecoration: BoxDecoration(border: Border(top: BorderSide(color: sv.line))),
-              a: TextStyle(color: sv.accent),
-            ),
-          ),
-        if (enCours && text.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: BlinkCursor(color: sv.accent, height: 14)),
-        if (!enCours)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Row(children: [
-              _Action(Icons.copy_rounded, 'Copier', () {
-                Clipboard.setData(ClipboardData(text: text));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copié'), duration: Duration(seconds: 1)));
-              }),
-              if (dernier && onRetry != null) _Action(Icons.refresh_rounded, 'Réessayer', onRetry!),
-              if (dernier) ...[
-                const Spacer(),
-                Opacity(opacity: 0.8, child: ClipRRect(borderRadius: BorderRadius.circular(5), child: Image.asset('assets/logo.png', width: 20))),
-              ],
-            ]),
-          ),
-      ]),
-    );
-  }
-}
-
-class _Action extends StatelessWidget {
-  final IconData icon;
-  final String tip;
-  final VoidCallback onTap;
-  const _Action(this.icon, this.tip, this.onTap);
-  @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: tip,
-        visualDensity: VisualDensity.compact,
-        iconSize: 18,
-        color: context.sv.inkMuted,
-        onPressed: onTap,
-        icon: Icon(icon),
-      );
-}

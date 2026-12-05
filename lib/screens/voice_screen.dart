@@ -9,6 +9,7 @@ import '../services/sheet_logger.dart';
 import '../services/store.dart';
 import '../theme/sv_theme.dart';
 import '../widgets/matrix.dart';
+import '../widgets/messages.dart';
 
 /// Conversation à voix haute avec l'agent ElevenLabs (cerveau : Claude).
 class VoiceScreen extends StatefulWidget {
@@ -110,7 +111,9 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
     if (text.trim().isEmpty) return;
     setState(() => lignes.add(_Ligne(user, text)));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+      if (scroll.hasClients && scroll.position.pixels >= scroll.position.maxScrollExtent - 400) {
+        scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
     });
     if (user) {
       derniereQuestion = derniereQuestion == null ? text : '$derniereQuestion $text';
@@ -157,6 +160,7 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
+    final sv = context.sv;
     final status = client.status;
     final parle = status == ConversationStatus.connected && client.isSpeaking;
     final texteStatut = erreur != null
@@ -168,7 +172,6 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
             ConversationStatus.disconnected => _demarrage ? 'Connexion…' : 'Terminé',
           };
 
-    final sv = context.sv;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -176,105 +179,103 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
       },
       child: Scaffold(
         backgroundColor: sv.surface,
+        appBar: AppBar(
+          leading: IconButton(icon: const Icon(Icons.close), onPressed: _terminer),
+          title: Text(titre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          centerTitle: true,
+        ),
         body: Stack(children: [
           // Pluie Matrix discrète, un peu plus vive quand le prof parle.
           Positioned.fill(
             child: AnimatedOpacity(
-              opacity: parle ? 0.5 : 0.22,
+              opacity: parle ? 0.16 : 0.07,
               duration: const Duration(milliseconds: 500),
               child: const MatrixRain(fontSize: 15, speed: 10),
             ),
           ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                    center: const Alignment(0, -0.15), radius: 0.9, colors: [sv.surface.withValues(alpha: 0.9), sv.surface.withValues(alpha: 0)]),
-              ),
-            ),
-          ),
           SafeArea(
+            top: false,
             child: Column(children: [
+              // Bandeau : orbe qui respire + état.
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Text(titre, textAlign: TextAlign.center, style: TextStyle(color: sv.inkMuted)),
-              ),
-              const Spacer(),
-              GlitchText(texteStatut, duree: const Duration(milliseconds: 450), style: svScore(context, size: 22).copyWith(color: sv.ink)),
-              const SizedBox(height: 26),
-              AnimatedBuilder(
-                animation: pulse,
-                builder: (_, _) {
-                  final s = status != ConversationStatus.connected
-                      ? 1.0
-                      : parle
-                          ? 1.0 + 0.12 * pulse.value
-                          : 1.0 + 0.04 * pulse.value;
-                  return Transform.scale(
-                    scale: s,
-                    child: Container(
-                      width: 170,
-                      height: 170,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          center: const Alignment(-0.3, -0.4),
-                          colors: [const Color(0xFFE9FFFC), sv.accent, sv.teal, sv.tealDeep],
-                          stops: const [0, 0.3, 0.65, 1],
-                        ),
-                        boxShadow: [BoxShadow(color: sv.accent.withValues(alpha: 0.55), blurRadius: 60 * s)],
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 20),
-              if (erreur != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Text(erreur!, textAlign: TextAlign.center, style: TextStyle(color: sv.danger)),
-                ),
-              const Spacer(),
-              SizedBox(
-                height: 170,
-                child: ListView(
-                  controller: scroll,
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  children: [
-                    for (final l in lignes)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Text(
-                          l.user ? '« ${l.text} »' : l.text,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: l.user ? sv.inkMuted : sv.ink,
-                            fontStyle: l.user ? FontStyle.italic : FontStyle.normal,
-                            fontSize: l.user ? 14 : 16,
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Row(children: [
+                  AnimatedBuilder(
+                    animation: pulse,
+                    builder: (_, _) {
+                      final k = status != ConversationStatus.connected ? 1.0 : (parle ? 1.0 + 0.14 * pulse.value : 1.0 + 0.04 * pulse.value);
+                      return Transform.scale(
+                        scale: k,
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              center: const Alignment(-0.3, -0.4),
+                              colors: [const Color(0xFFE9FFFC), sv.accent, sv.teal, sv.tealDeep],
+                              stops: const [0, 0.3, 0.65, 1],
+                            ),
+                            boxShadow: [BoxShadow(color: sv.accent.withValues(alpha: 0.5), blurRadius: 24 * k)],
                           ),
                         ),
-                      ),
-                  ],
-                ),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: GlitchText(texteStatut,
+                        duree: const Duration(milliseconds: 450), style: svScore(context, size: 18).copyWith(color: sv.ink)),
+                  ),
+                ]),
               ),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Divider(color: sv.line),
+              Expanded(
+                child: lignes.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(28),
+                          child: Text(
+                            erreur ?? 'Parle normalement, comme avec un prof.\nLa conversation s\'affiche ici.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: erreur != null ? sv.danger : sv.inkMuted, fontSize: 15, height: 1.5),
+                          ),
+                        ),
+                      )
+                    : ListView(
+                        controller: scroll,
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                        children: [
+                          for (final l in lignes) l.user ? MessageUser(text: l.text) : MessageIA(text: l.text),
+                          if (erreur != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(erreur!, style: TextStyle(color: sv.danger)),
+                            ),
+                        ],
+                      ),
+              ),
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                decoration: BoxDecoration(
+                  color: sv.surfaceRaised,
+                  border: Border(top: BorderSide(color: sv.line)),
+                ),
+                child: Row(children: [
                   IconButton.filledTonal(
-                    iconSize: 30,
+                    iconSize: 28,
+                    tooltip: client.isMuted ? 'Rallumer le micro' : 'Couper le micro',
                     onPressed: status == ConversationStatus.connected ? () => client.toggleMute() : null,
                     icon: Icon(client.isMuted ? Icons.mic_off : Icons.mic),
                   ),
-                  const SizedBox(width: 24),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: sv.danger,
-                      foregroundColor: sv.onTeal,
-                      padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: sv.danger, foregroundColor: sv.onTeal),
+                      onPressed: _terminer,
+                      icon: const Icon(Icons.call_end),
+                      label: const Text('TERMINER'),
                     ),
-                    onPressed: _terminer,
-                    icon: const Icon(Icons.call_end),
-                    label: const Text('TERMINER'),
                   ),
                 ]),
               ),

@@ -20,13 +20,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final sheetUrl = TextEditingController(text: s.sheetUrl);
   late final prenom = TextEditingController(text: s.prenom);
   late final profil = TextEditingController(text: s.profil);
-  late String model = s.model;
   bool cacheCle = true;
-
-  static const modeles = {
-    'claude-opus-5-5': 'Claude Opus 5.5 — le plus fort',
-    'claude-sonnet-5-5': 'Claude Sonnet 5.5 — 2× moins cher',
-  };
 
   Future<void> _save() async {
     if (claudeKey.text.trim().isEmpty) {
@@ -39,7 +33,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       sheetUrl: sheetUrl.text,
       prenom: prenom.text,
       profil: profil.text,
-      model: model,
     );
     SheetLogger.flush();
     if (!mounted) return;
@@ -57,7 +50,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       sheetUrl: sheetUrl.text,
       prenom: prenom.text,
       profil: profil.text,
-      model: model,
     );
     final ok = await SheetLogger.test();
     if (!mounted) return;
@@ -93,7 +85,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.firstLaunch ? '👋 Bienvenue' : '⚙️ Réglages')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewPadding.bottom),
         children: [
           if (widget.firstLaunch)
             const Padding(
@@ -104,24 +96,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           _field(prenom, 'Prénom'),
           _field(profil, 'Profil', hint: 'ex. élève de 4e, aime les exemples concrets', lines: 2),
-          const Text('Claude (questions écrites, photos, cours)', style: titre),
+          const Text('Claude Opus 5.5 (questions écrites, photos, cours)', style: titre),
           const SizedBox(height: 8),
           _field(claudeKey, 'Clé API Claude', hint: 'sk-ant-…', secret: true),
-          DropdownButtonFormField<String>(
-            initialValue: model,
-            decoration: const InputDecoration(labelText: 'Modèle', border: OutlineInputBorder()),
-            items: [for (final e in modeles.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-            onChanged: (v) => setState(() => model = v ?? model),
+          // Agent vocal et journal : déjà réglés dans l'appli, cachés pour l'élève.
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              initiallyExpanded: agentIdDefaut.isEmpty || sheetUrlDefaut.isEmpty,
+              title: const Text('Réglages avancés (parent)', style: titre),
+              subtitle: const Text('Agent vocal et journal des échanges : déjà configurés.'),
+              children: [
+                const SizedBox(height: 8),
+                _field(agentId, 'ID de l\'agent ElevenLabs', hint: 'agent_…'),
+                _field(sheetUrl, 'URL du script Google Sheet', hint: 'https://script.google.com/macros/s/…/exec'),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                      onPressed: _testSheet, icon: const Icon(Icons.send), label: const Text('Tester l\'envoi vers la Sheet')),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 20),
-          const Text('ElevenLabs (mode vocal)', style: titre),
-          const SizedBox(height: 8),
-          _field(agentId, 'ID de l\'agent', hint: 'agent_…'),
-          const SizedBox(height: 8),
-          const Text('Journal des échanges (Google Sheet)', style: titre),
-          const SizedBox(height: 8),
-          _field(sheetUrl, 'URL du script Google Apps Script', hint: 'https://script.google.com/macros/s/…/exec'),
-          OutlinedButton.icon(onPressed: _testSheet, icon: const Icon(Icons.send), label: const Text('Tester l\'envoi vers la Sheet')),
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _save,

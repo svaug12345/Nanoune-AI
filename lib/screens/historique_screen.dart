@@ -5,6 +5,7 @@ import '../theme/sv_theme.dart';
 import '../main.dart';
 import '../services/chat_controller.dart';
 import '../services/store.dart';
+import '../widgets/messages.dart';
 import 'cours_screen.dart';
 
 class HistoriqueScreen extends StatefulWidget {
@@ -36,7 +37,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       body: convs.isEmpty
           ? Center(child: Text('Pas encore de conversation.', style: TextStyle(color: context.sv.inkMuted)))
           : ListView(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.of(context).viewPadding.bottom),
               children: [
                 for (final c in convs)
                   Dismissible(
@@ -85,19 +86,9 @@ class TranscriptScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(conv.titre)),
         body: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.of(context).viewPadding.bottom),
           children: [
-            for (final m in conv.messages)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text.rich(TextSpan(children: [
-                  TextSpan(
-                    text: m.role == 'user' ? 'Moi : ' : 'Prof : ',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: m.role == 'user' ? context.sv.teal : context.sv.accent),
-                  ),
-                  TextSpan(text: m.text),
-                ])),
-              ),
+            for (final m in conv.messages) m.role == 'user' ? MessageUser(text: m.text) : MessageIA(text: m.text),
           ],
         ),
       );

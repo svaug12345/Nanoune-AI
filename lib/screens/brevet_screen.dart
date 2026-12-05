@@ -33,7 +33,31 @@ class _Mode {
   const _Mode(this.icon, this.titre, this.sous, this.prompt, {this.oral = false});
 }
 
-final _modes = [
+/// À l'oral (proposé en premier) : consignes données à l'agent vocal.
+final _modesOral = [
+  _Mode(Icons.record_voice_over_outlined, 'Interro type brevet', 'Le prof t\'interroge comme le jour J',
+      (m) => 'Interroge-la à l\'oral sur le programme de $m de 3e, avec des questions du niveau du brevet 2027 : '
+          'une question à la fois, attends sa réponse, corrige gentiment en expliquant, puis passe à la suivante. '
+          'Varie les chapitres. Quand elle veut arrêter, fais un bilan : ce qu\'elle maîtrise et ce qu\'elle doit revoir.',
+      oral: true),
+  _Mode(Icons.bolt_outlined, 'Questions flash', 'Réponses courtes, du tac au tac',
+      (m) => 'Fais-lui des questions flash à l\'oral en $m : connaissances, définitions, repères, automatismes du brevet. '
+          'Questions très courtes, réponses courtes, rythme rapide. Tu dis juste ou faux en une phrase, la bonne réponse si besoin, '
+          'puis la suivante. Toutes les dix questions, annonce son score.',
+      oral: true),
+  _Mode(Icons.school_outlined, 'Exercice guidé', 'Un exercice type, résolu ensemble',
+      (m) => 'Propose-lui à l\'oral un exercice type du brevet de $m, adapté à l\'oral (énoncé court et clair). '
+          'Guide-la étape par étape avec des questions et des indices, sans donner la réponse tout de suite. '
+          'À la fin, récapitule la méthode à retenir.',
+      oral: true),
+  _Mode(Icons.lightbulb_outline, 'La méthode', 'Comment réussir l\'épreuve, expliqué à voix haute',
+      (m) => 'Explique-lui à l\'oral comment réussir l\'épreuve de $m au brevet 2027 : déroulé, ce qui rapporte des points, '
+          'pièges, gestion du temps. Par petits morceaux, en vérifiant qu\'elle suit, et réponds à ses questions.',
+      oral: true),
+];
+
+/// À l'écrit, dans la conversation avec Claude.
+final _modesEcrit = [
   _Mode(Icons.assignment_outlined, 'Sujet blanc complet', 'Comme le jour J, puis corrigé et noté',
       (m) => 'Donne-moi un sujet blanc complet de $m, inédit, au format exact de l\'épreuve du brevet 2027 '
           '(mêmes parties, même durée, même barème) et sur le programme de 3e. Présente-le comme un vrai sujet, '
@@ -50,11 +74,6 @@ final _modes = [
   _Mode(Icons.lightbulb_outline, 'La méthode', 'Comment réussir cette épreuve',
       (m) => 'Explique-moi comment réussir l\'épreuve de $m au brevet : comment elle se déroule, ce qui rapporte '
           'des points, les pièges, comment gérer mon temps. Termine par un mini exemple corrigé.'),
-  _Mode(Icons.graphic_eq, 'Interro à l\'oral', 'Le prof t\'interroge à voix haute',
-      (m) => 'Interroge-la à l\'oral sur le programme de $m de 3e, avec des questions du niveau du brevet : '
-          'une question à la fois, attends sa réponse, corrige gentiment et passe à la suivante. '
-          'Quand elle veut arrêter, fais un bilan.',
-      oral: true),
 ];
 
 /// La rubrique Brevet : s'entraîner aux épreuves écrites et simuler l'oral.
@@ -75,7 +94,7 @@ class BrevetScreen extends StatelessWidget {
             indicatorColor: sv.accent,
             labelColor: sv.ink,
             unselectedLabelColor: sv.inkMuted,
-            tabs: const [Tab(text: 'ÉPREUVES ÉCRITES'), Tab(text: 'ORAL')],
+            tabs: const [Tab(text: 'RÉVISER PAR MATIÈRE'), Tab(text: 'ORAL DU BREVET')],
           ),
         ),
         body: const TabBarView(children: [_Ecrits(), _Oral()]),
@@ -126,8 +145,8 @@ class _Ecrits extends StatelessWidget {
         builder: (_) => VoiceScreen(
           consigne: prompt,
           contexte: Programme.get(e.programme),
-          titreSession: 'Interro brevet : ${e.nom}',
-          accroche: 'Salut ${Settings.instance.prenom} ! On s\'entraîne pour le brevet en ${e.nom.toLowerCase()}. Prête ? Je te pose la première question.',
+          titreSession: '${mode.titre} : ${e.nom}',
+          accroche: 'Salut ${Settings.instance.prenom} ! ${mode.titre} en ${e.nom.toLowerCase()}, pour le brevet. Tu es prête ? On y va.',
         ),
       ));
       return;
@@ -140,25 +159,47 @@ class _Ecrits extends StatelessWidget {
 
   void _choisir(BuildContext context, Epreuve e) {
     final sv = context.sv;
+    var oral = true; // l'oral est proposé par défaut
     showModalBottomSheet(
       context: context,
       backgroundColor: sv.surfaceRaised,
       isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-            child: Text('${e.emoji}  ${e.nom}', style: Theme.of(context).textTheme.titleLarge),
-          ),
-          for (final m in _modes)
-            ListTile(
-              leading: Icon(m.icon, color: sv.accent),
-              title: Text(m.titre, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(m.sous),
-              onTap: () => _lancer(sheet, m, e),
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+              child: Text('${e.emoji}  ${e.nom}', style: Theme.of(context).textTheme.titleLarge),
             ),
-          const SizedBox(height: 8),
-        ]),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: true, icon: Icon(Icons.graphic_eq), label: Text('À L\'ORAL')),
+                  ButtonSegment(value: false, icon: Icon(Icons.edit_outlined), label: Text('À L\'ÉCRIT')),
+                ],
+                selected: {oral},
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  selectedBackgroundColor: sv.teal,
+                  selectedForegroundColor: sv.onTeal,
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                onSelectionChanged: (v) => setSheet(() => oral = v.first),
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final m in oral ? _modesOral : _modesEcrit)
+              ListTile(
+                leading: Icon(m.icon, color: sv.accent),
+                title: Text(m.titre, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(m.sous),
+                trailing: oral ? Icon(Icons.mic, color: sv.accent, size: 20) : null,
+                onTap: () => _lancer(sheet, m, e),
+              ),
+            const SizedBox(height: 8),
+          ]),
+        ),
       ),
     );
   }
@@ -166,10 +207,10 @@ class _Ecrits extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sv = context.sv;
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).viewPadding.bottom), children: [
       const _CompteARebours(),
       const SizedBox(height: 20),
-      Text('Choisis une épreuve', style: Theme.of(context).textTheme.bodySmall),
+      Text('Choisis une matière : tu réviseras à l\'oral ou à l\'écrit', style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 8),
       for (final e in epreuves)
         Padding(
@@ -258,7 +299,7 @@ ${Programme.get('oral-brevet')}''';
   @override
   Widget build(BuildContext context) {
     final sv = context.sv;
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).viewPadding.bottom), children: [
       Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(color: sv.tealSoft, borderRadius: BorderRadius.circular(16)),

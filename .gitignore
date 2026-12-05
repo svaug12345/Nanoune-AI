@@ -57,3 +57,4 @@ data/
 logs/
 .claude/
 *.apk
+config/

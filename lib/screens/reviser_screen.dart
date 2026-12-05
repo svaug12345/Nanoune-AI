@@ -27,7 +27,7 @@ class _ReviserScreenState extends State<ReviserScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('🧠 Réviser', style: TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.of(context).viewPadding.bottom),
         children: [
           Padding(padding: const EdgeInsets.all(4), child: Text('1. Choisis un ou plusieurs cours :', style: muted)),
           if (cours.isEmpty)
