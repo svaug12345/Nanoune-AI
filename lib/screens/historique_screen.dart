@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/sv_theme.dart';
+
 import '../main.dart';
 import '../services/chat_controller.dart';
 import '../services/store.dart';
@@ -32,7 +34,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('🕘 Historique', style: TextStyle(fontWeight: FontWeight.w700))),
       body: convs.isEmpty
-          ? const Center(child: Text('Pas encore de conversation.', style: TextStyle(color: Color(0xFF6E6A8A))))
+          ? Center(child: Text('Pas encore de conversation.', style: TextStyle(color: context.sv.inkMuted)))
           : ListView(
               padding: const EdgeInsets.all(12),
               children: [
@@ -43,7 +45,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                     background: Container(
                       alignment: Alignment.centerRight,
                       padding: const EdgeInsets.only(right: 20),
-                      color: Colors.red.shade100,
+                      color: context.sv.danger.withValues(alpha: 0.25),
                       child: const Icon(Icons.delete_outline),
                     ),
                     onDismissed: (_) async {
@@ -51,7 +53,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                       convs.remove(c);
                     },
                     child: Card(
-                      color: Colors.white,
+                      color: context.sv.surfaceRaised,
                       child: ListTile(
                         leading: Text(c.vocal ? '🎙️' : '💬', style: const TextStyle(fontSize: 22)),
                         title: Text(c.titre, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -91,7 +93,7 @@ class _Transcript extends StatelessWidget {
                 child: Text.rich(TextSpan(children: [
                   TextSpan(
                     text: m.role == 'user' ? 'Moi : ' : 'Prof : ',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: m.role == 'user' ? violet : corail),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: m.role == 'user' ? context.sv.teal : context.sv.accent),
                   ),
                   TextSpan(text: m.text),
                 ])),

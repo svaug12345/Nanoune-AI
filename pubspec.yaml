@@ -11,6 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_markdown_plus: ^1.0.12
+  google_fonts: ^6.3.2
   flutter_secure_storage: ^11.2.0
   http: ^1.6.0
   image_picker: ^1.2.4
@@ -19,13 +20,25 @@ dependencies:
   shared_preferences: ^2.5.6
 
 dev_dependencies:
+  flutter_launcher_icons: ^0.14.4
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/logo.png
+    - assets/sv-mark.png
 
 dependency_overrides:
   # 14.x demande le SDK Android 37 (non reconnu par AGP 9.1) ; 13.0.1 suffit.
   permission_handler_android: 13.0.1
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icon/icon.png
+  adaptive_icon_background: assets/icon/icon-bg.png
+  adaptive_icon_foreground: assets/icon/icon-fg.png
+  min_sdk_android: 24

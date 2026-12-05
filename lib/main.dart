@@ -8,9 +8,9 @@ import 'screens/settings_screen.dart';
 import 'services/settings.dart';
 import 'services/sheet_logger.dart';
 import 'services/store.dart';
+import 'theme/sv_theme.dart';
+import 'widgets/splash.dart';
 
-const violet = Color(0xFF6D5DFC);
-const corail = Color(0xFFFF7A8A);
 
 /// Onglet affiché (les autres écrans l'utilisent pour ouvrir « Discuter »).
 final tabNotifier = ValueNotifier<int>(0);
@@ -30,15 +30,13 @@ class NanounApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'NanounAI',
+      title: 'Nanoune AI',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: violet, primary: violet, secondary: corail),
-        scaffoldBackgroundColor: const Color(0xFFF6F4FF),
-        appBarTheme: const AppBarTheme(backgroundColor: Colors.white, surfaceTintColor: Colors.white),
-        useMaterial3: true,
+      // Thème sombre SV : sarcelle sur fond presque noir, pour l'ambiance Matrix.
+      theme: buildSvTheme(Brightness.dark),
+      home: Splash(
+        next: () => Settings.instance.isReady ? const HomeShell() : const SettingsScreen(firstLaunch: true),
       ),
-      home: Settings.instance.isReady ? const HomeShell() : const SettingsScreen(firstLaunch: true),
     );
   }
 }
@@ -92,7 +90,8 @@ class _HomeShellState extends State<HomeShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: setTab,
-        backgroundColor: Colors.white,
+        backgroundColor: context.sv.surfaceRaised,
+        indicatorColor: context.sv.tealSoft,
         destinations: const [
           NavigationDestination(icon: Text('💬', style: TextStyle(fontSize: 22)), label: 'Discuter'),
           NavigationDestination(icon: Text('📚', style: TextStyle(fontSize: 22)), label: 'Mes cours'),

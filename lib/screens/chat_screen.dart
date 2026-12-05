@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../theme/sv_theme.dart';
+import '../widgets/matrix.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
-import '../main.dart';
 import '../services/chat_controller.dart';
 import '../services/settings.dart';
 import '../widgets/photo_picker.dart';
@@ -68,7 +70,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final msgs = ctrl.conv?.messages.where((m) => m.role != 'system').toList() ?? [];
     return Scaffold(
       appBar: AppBar(
-        title: Text('✨ ${prenom}AI', style: const TextStyle(fontWeight: FontWeight.w700)),
+        title: GlitchText('NANOUNE AI', style: svScore(context, size: 20).copyWith(color: context.sv.accent, letterSpacing: 2)),
         actions: [
           TextButton(onPressed: ctrl.busy ? null : () => ctrl.nouvelle(), child: const Text('＋ Nouvelle')),
           IconButton(
@@ -82,8 +84,8 @@ class _ChatScreenState extends State<ChatScreen> {
         padding: const EdgeInsets.only(bottom: 64),
         child: FloatingActionButton.extended(
           onPressed: _voice,
-          backgroundColor: violet,
-          foregroundColor: Colors.white,
+          backgroundColor: context.sv.teal,
+          foregroundColor: context.sv.onTeal,
           icon: const Icon(Icons.graphic_eq),
           label: const Text('Parler', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
@@ -93,7 +95,7 @@ class _ChatScreenState extends State<ChatScreen> {
           if (ctrl.cours.isNotEmpty)
             Container(
               width: double.infinity,
-              color: const Color(0xFFEBE8FF),
+              color: context.sv.tealSoft,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: Wrap(spacing: 6, runSpacing: 4, children: [
                 const Text('📖'),
@@ -124,7 +126,7 @@ class _ChatScreenState extends State<ChatScreen> {
           SafeArea(
             top: false,
             child: Container(
-              color: Colors.white,
+              color: context.sv.surfaceRaised,
               padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
               child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 IconButton(
@@ -144,7 +146,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     decoration: InputDecoration(
                       hintText: 'Écris ta question…',
                       filled: true,
-                      fillColor: const Color(0xFFF6F4FF),
+                      fillColor: context.sv.surface,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
                     ),
@@ -154,7 +156,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 IconButton.filled(
                   onPressed: ctrl.busy ? null : _send,
                   icon: const Icon(Icons.send_rounded),
-                  style: IconButton.styleFrom(backgroundColor: violet),
+                  style: IconButton.styleFrom(backgroundColor: context.sv.teal),
                 ),
               ]),
             ),
@@ -181,7 +183,7 @@ class _Welcome extends StatelessWidget {
                   ? 'C\'est parti ! Pose-moi tes questions sur ce cours.'
                   : 'Salut $prenom ! Pose-moi une question, envoie une photo d\'exercice, ou appuie sur « Parler » pour discuter à voix haute.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(0xFF6E6A8A), fontSize: 16),
+              style: TextStyle(color: context.sv.inkMuted, fontSize: 16),
             ),
           ]),
         ),
@@ -204,8 +206,8 @@ class _Bubble extends StatelessWidget {
         margin: const EdgeInsets.symmetric(vertical: 5),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: user ? violet : Colors.white,
-          border: user ? null : Border.all(color: const Color(0xFFE4E0F5)),
+          color: user ? context.sv.teal : context.sv.onTeal,
+          border: user ? null : Border.all(color: context.sv.line),
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(18),
             topRight: const Radius.circular(18),
@@ -223,9 +225,9 @@ class _Bubble extends StatelessWidget {
               ),
             ),
           if (typing)
-            const Text('●●●', style: TextStyle(color: Color(0xFF6E6A8A), letterSpacing: 3))
+            BlinkCursor(color: context.sv.accent, height: 16)
           else if (user)
-            SelectableText(text, style: const TextStyle(color: Colors.white, fontSize: 16))
+            SelectableText(text, style: TextStyle(color: context.sv.onTeal, fontSize: 16))
           else
             MarkdownBody(
               data: text,

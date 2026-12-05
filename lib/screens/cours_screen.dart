@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../theme/sv_theme.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import '../main.dart';
@@ -119,13 +121,13 @@ class _CoursScreenState extends State<CoursScreen> {
         padding: const EdgeInsets.all(12),
         children: [
           Card(
-            color: Colors.white,
+            color: context.sv.surfaceRaised,
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const Text('Ajouter un cours', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                const Text('Prends en photo toutes les pages du cours, puis lance l\'analyse.',
-                    style: TextStyle(color: Color(0xFF6E6A8A))),
+                Text('Prends en photo toutes les pages du cours, puis lance l\'analyse.',
+                    style: TextStyle(color: context.sv.inkMuted)),
                 if (pending.isNotEmpty)
                   Wrap(children: [
                     for (final p in pending) PhotoThumb(path: p, onRemove: analyse ? null : () => setState(() => pending.remove(p)))
@@ -154,7 +156,7 @@ class _CoursScreenState extends State<CoursScreen> {
                 const SizedBox(height: 10),
                 FilledButton(
                   onPressed: pending.isEmpty || analyse ? null : _analyser,
-                  style: FilledButton.styleFrom(backgroundColor: violet, padding: const EdgeInsets.all(14)),
+                  style: FilledButton.styleFrom(backgroundColor: context.sv.teal, padding: const EdgeInsets.all(14)),
                   child: Text(pending.isEmpty
                       ? 'Analyser le cours'
                       : 'Analyser le cours (${pending.length} photo${pending.length > 1 ? 's' : ''})'),
@@ -165,10 +167,10 @@ class _CoursScreenState extends State<CoursScreen> {
             ),
           ),
           if (cours.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(30),
               child: Text('Aucun cours pour l\'instant. Prends-en un en photo ! 📸',
-                  textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6E6A8A))),
+                  textAlign: TextAlign.center, style: TextStyle(color: context.sv.inkMuted)),
             ),
           for (final c in cours)
             CoursTile(
@@ -192,12 +194,12 @@ class CoursTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        color: Colors.white,
+        color: context.sv.surfaceRaised,
         child: ListTile(
           onTap: onTap,
           leading: leading ??
               CircleAvatar(
-                backgroundColor: const Color(0xFFEBE8FF),
+                backgroundColor: context.sv.tealSoft,
                 child: Text(emojiMatiere(cours.matiere), style: const TextStyle(fontSize: 20)),
               ),
           title: Text(cours.titre, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -215,11 +217,11 @@ class RevisionButtons extends StatelessWidget {
     return Column(children: [
       for (final r in revisions)
         Card(
-          color: r.oral ? violet : Colors.white,
+          color: r.oral ? context.sv.teal : context.sv.onTeal,
           child: ListTile(
-            title: Text(r.titre, style: TextStyle(fontWeight: FontWeight.w700, color: r.oral ? Colors.white : null)),
-            subtitle: Text(r.sous, style: TextStyle(color: r.oral ? Colors.white70 : null)),
-            trailing: Icon(Icons.chevron_right, color: r.oral ? Colors.white : null),
+            title: Text(r.titre, style: TextStyle(fontWeight: FontWeight.w700, color: r.oral ? context.sv.onTeal : null)),
+            subtitle: Text(r.sous, style: TextStyle(color: r.oral ? context.sv.onTeal.withValues(alpha: 0.75) : null)),
+            trailing: Icon(Icons.chevron_right, color: r.oral ? context.sv.onTeal : null),
             onTap: () {
               final c = getCours();
               if (c.isEmpty) {
@@ -271,7 +273,7 @@ class CoursDetail extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         children: [
           Card(
-            color: Colors.white,
+            color: context.sv.surfaceRaised,
             child: ListTile(
               leading: const Icon(Icons.chat_bubble_outline),
               title: const Text('💬 Poser une question sur ce cours', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -304,11 +306,11 @@ class CoursDetail extends StatelessWidget {
               ]),
             ),
           Card(
-            color: Colors.white,
+            color: context.sv.surfaceRaised,
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${cours.matiere} · ${dateFr(cours.date)}', style: const TextStyle(color: Color(0xFF6E6A8A))),
+                Text('${cours.matiere} · ${dateFr(cours.date)}', style: TextStyle(color: context.sv.inkMuted)),
                 const SizedBox(height: 6),
                 Text('À retenir : ${cours.resume}', style: const TextStyle(fontWeight: FontWeight.w600)),
                 const Divider(),

@@ -1,4 +1,4 @@
-# NanounAI — le prof particulier IA de Nanon
+# Nanoune AI — le prof particulier IA de Nanon
 
 Appli Android (Flutter) pour prendre ses cours en photo, poser ses questions et réviser, à l'écrit avec **Claude** et à l'oral avec un **agent vocal ElevenLabs**.
 
@@ -49,6 +49,10 @@ lib/
   services/sheet_logger.dart envoi des logs vers la Google Sheet
   services/store.dart        cours et conversations stockés sur le téléphone
   screens/voice_screen.dart  mode vocal (agent ElevenLabs)
+  theme/sv_theme.dart        charte SV (couleurs, polices), thème sombre
+  widgets/matrix.dart        effets Matrix : pluie de caractères, texte qui se déchiffre
+  widgets/splash.dart        écran de lancement
+assets/icon/                 logo et icône (régénérer : dart run flutter_launcher_icons)
 google-sheet/Code.gs         script à coller dans la Google Sheet
 version-web/                 première version (appli web + serveur Node)
 ```

@@ -6,6 +6,8 @@ import '../services/prompts.dart';
 import '../services/settings.dart';
 import '../services/sheet_logger.dart';
 import '../services/store.dart';
+import '../theme/sv_theme.dart';
+import '../widgets/matrix.dart';
 
 /// Conversation à voix haute avec l'agent ElevenLabs (cerveau : Claude).
 class VoiceScreen extends StatefulWidget {
@@ -159,24 +161,39 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
             ConversationStatus.disconnected => _demarrage ? 'Connexion…' : 'Terminé',
           };
 
+    final sv = context.sv;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _terminer();
       },
       child: Scaffold(
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(center: Alignment(0, -0.3), radius: 1.2, colors: [Color(0xFF2B2462), Color(0xFF120F2B)]),
+        backgroundColor: sv.surface,
+        body: Stack(children: [
+          // Pluie Matrix discrète, un peu plus vive quand le prof parle.
+          Positioned.fill(
+            child: AnimatedOpacity(
+              opacity: parle ? 0.5 : 0.22,
+              duration: const Duration(milliseconds: 500),
+              child: const MatrixRain(fontSize: 15, speed: 10),
+            ),
           ),
-          child: SafeArea(
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                    center: const Alignment(0, -0.15), radius: 0.9, colors: [sv.surface.withValues(alpha: 0.9), sv.surface.withValues(alpha: 0)]),
+              ),
+            ),
+          ),
+          SafeArea(
             child: Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Text(titre, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                child: Text(titre, textAlign: TextAlign.center, style: TextStyle(color: sv.inkMuted)),
               ),
               const Spacer(),
-              Text(texteStatut, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+              GlitchText(texteStatut, duree: const Duration(milliseconds: 450), style: svScore(context, size: 22).copyWith(color: sv.ink)),
               const SizedBox(height: 26),
               AnimatedBuilder(
                 animation: pulse,
@@ -193,12 +210,12 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
                       height: 170,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: const RadialGradient(
-                          center: Alignment(-0.3, -0.4),
-                          colors: [Colors.white, Color(0xFFA99BFF), Color(0xFF6D5DFC), Color(0xFFFF7A8A)],
-                          stops: [0, 0.3, 0.6, 1],
+                        gradient: RadialGradient(
+                          center: const Alignment(-0.3, -0.4),
+                          colors: [const Color(0xFFE9FFFC), sv.accent, sv.teal, sv.tealDeep],
+                          stops: const [0, 0.3, 0.65, 1],
                         ),
-                        boxShadow: [BoxShadow(color: const Color(0xFFA99BFF).withValues(alpha: 0.6), blurRadius: 60 * s)],
+                        boxShadow: [BoxShadow(color: sv.accent.withValues(alpha: 0.55), blurRadius: 60 * s)],
                       ),
                     ),
                   );
@@ -208,7 +225,7 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
               if (erreur != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Text(erreur!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFB3BC))),
+                  child: Text(erreur!, textAlign: TextAlign.center, style: TextStyle(color: sv.danger)),
                 ),
               const Spacer(),
               SizedBox(
@@ -224,7 +241,7 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
                           l.user ? '« ${l.text} »' : l.text,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: l.user ? Colors.white60 : Colors.white,
+                            color: l.user ? sv.inkMuted : sv.ink,
                             fontStyle: l.user ? FontStyle.italic : FontStyle.normal,
                             fontSize: l.user ? 14 : 16,
                           ),
@@ -244,18 +261,19 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
                   const SizedBox(width: 24),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF5C6E),
+                      backgroundColor: sv.danger,
+                      foregroundColor: sv.onTeal,
                       padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
                     ),
                     onPressed: _terminer,
                     icon: const Icon(Icons.call_end),
-                    label: const Text('Terminer', style: TextStyle(fontSize: 16)),
+                    label: const Text('TERMINER'),
                   ),
                 ]),
               ),
             ]),
           ),
-        ),
+        ]),
       ),
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/sv_theme.dart';
+
 import '../main.dart';
 import '../services/settings.dart';
 import '../services/sheet_logger.dart';
@@ -123,7 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _save,
-            style: FilledButton.styleFrom(backgroundColor: violet, padding: const EdgeInsets.all(16)),
+            style: FilledButton.styleFrom(backgroundColor: context.sv.teal, padding: const EdgeInsets.all(16)),
             child: const Text('Enregistrer'),
           ),
         ],

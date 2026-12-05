@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../main.dart';
+import '../theme/sv_theme.dart';
+
 import '../services/store.dart';
 import 'cours_screen.dart';
 
@@ -22,16 +23,16 @@ class _ReviserScreenState extends State<ReviserScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const muted = TextStyle(color: Color(0xFF6E6A8A));
+    final muted = TextStyle(color: context.sv.inkMuted);
     return Scaffold(
       appBar: AppBar(title: const Text('🧠 Réviser', style: TextStyle(fontWeight: FontWeight.w700))),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          const Padding(padding: EdgeInsets.all(4), child: Text('1. Choisis un ou plusieurs cours :', style: muted)),
+          Padding(padding: const EdgeInsets.all(4), child: Text('1. Choisis un ou plusieurs cours :', style: muted)),
           if (cours.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
+            Padding(
+              padding: const EdgeInsets.all(24),
               child: Text('Ajoute d\'abord un cours dans « Mes cours » 📸', textAlign: TextAlign.center, style: muted),
             ),
           for (final c in cours)
@@ -39,12 +40,12 @@ class _ReviserScreenState extends State<ReviserScreen> {
               cours: c,
               leading: Checkbox(
                 value: choisis.contains(c.id),
-                activeColor: violet,
+                activeColor: context.sv.teal,
                 onChanged: (v) => setState(() => v == true ? choisis.add(c.id) : choisis.remove(c.id)),
               ),
               onTap: () => setState(() => choisis.contains(c.id) ? choisis.remove(c.id) : choisis.add(c.id)),
             ),
-          const Padding(padding: EdgeInsets.fromLTRB(4, 12, 4, 4), child: Text('2. Choisis comment réviser :', style: muted)),
+          Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 4), child: Text('2. Choisis comment réviser :', style: muted)),
           RevisionButtons(getCours: () => cours.where((c) => choisis.contains(c.id)).toList()),
         ],
       ),
