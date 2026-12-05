@@ -38,6 +38,7 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
   final scroll = ScrollController();
   String? erreur;
   String? derniereQuestion;
+  String? enDirect; // ce que Nanon est en train de dire
   final debut = DateTime.now();
   bool _sauve = false;
   bool _demarrage = true; // avant la première connexion
@@ -54,6 +55,14 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
     client = ConversationClient(
       callbacks: ConversationCallbacks(
         onMessage: ({required message, required source}) => _onMessage(message, source == Role.user),
+        // Ce que dit Nanon arrive par ces deux événements : en direct, puis la phrase finale.
+        onTentativeUserTranscript: ({required transcript, required eventId}) {
+          if (mounted && transcript.trim().isNotEmpty) {
+            setState(() => enDirect = transcript);
+            _suivre();
+          }
+        },
+        onUserTranscript: ({required transcript, required eventId}) => _onMessage(transcript, true),
         onError: (message, [context]) {
           if (mounted) setState(() => erreur = message);
         },
@@ -108,13 +117,15 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
   }
 
   void _onMessage(String text, bool user) {
-    if (text.trim().isEmpty) return;
-    setState(() => lignes.add(_Ligne(user, text)));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scroll.hasClients && scroll.position.pixels >= scroll.position.maxScrollExtent - 400) {
-        scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-      }
+    text = text.trim();
+    if (text.isEmpty) return;
+    // La même phrase peut arriver par deux événements : on ne l'affiche qu'une fois.
+    if (user && lignes.isNotEmpty && lignes.last.user && lignes.last.text == text) return;
+    setState(() {
+      lignes.add(_Ligne(user, text));
+      if (user) enDirect = null;
     });
+    _suivre();
     if (user) {
       derniereQuestion = derniereQuestion == null ? text : '$derniereQuestion $text';
     } else {
@@ -127,6 +138,14 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
       );
       derniereQuestion = null;
     }
+  }
+
+  void _suivre() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients && scroll.position.pixels >= scroll.position.maxScrollExtent - 400) {
+        scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
+    });
   }
 
   Future<void> _sauver() async {
@@ -231,7 +250,7 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
               ),
               Divider(color: sv.line),
               Expanded(
-                child: lignes.isEmpty
+                child: lignes.isEmpty && enDirect == null
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(28),
@@ -247,6 +266,7 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         children: [
                           for (final l in lignes) l.user ? MessageUser(text: l.text) : MessageIA(text: l.text),
+                          if (enDirect != null) Opacity(opacity: 0.55, child: MessageUser(text: '$enDirect…')),
                           if (erreur != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
