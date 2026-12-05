@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/sv_theme.dart';
 
 import '../main.dart';
+import '../services/mise_a_jour.dart';
 import '../services/settings.dart';
 import '../services/sheet_logger.dart';
 
@@ -21,6 +22,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final prenom = TextEditingController(text: s.prenom);
   late final profil = TextEditingController(text: s.profil);
   bool cacheCle = true;
+  String version = '';
+  bool chercheMaj = false;
+
+  @override
+  void initState() {
+    super.initState();
+    MiseAJour.versionActuelle().then((v) {
+      if (mounted) setState(() => version = v);
+    });
+  }
+
+  Future<void> _verifierMaj() async {
+    setState(() => chercheMaj = true);
+    try {
+      final v = await MiseAJour.chercher();
+      if (!mounted) return;
+      if (v == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('✅ Tu as déjà la dernière version.')));
+      } else {
+        await MiseAJour.proposer(context, v);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('⚠️ Vérification impossible : $e')));
+      }
+    } finally {
+      if (mounted) setState(() => chercheMaj = false);
+    }
+  }
 
   Future<void> _save() async {
     if (claudeKey.text.trim().isEmpty) {
@@ -124,6 +154,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: _save,
             style: FilledButton.styleFrom(backgroundColor: context.sv.teal, padding: const EdgeInsets.all(16)),
             child: const Text('Enregistrer'),
+          ),
+          const SizedBox(height: 24),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.system_update),
+            title: Text('Nanoune AI ${version.isEmpty ? '' : 'version $version'}'),
+            subtitle: const Text('Vérifier s\'il existe une nouvelle version'),
+            trailing: chercheMaj
+                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))
+                : const Icon(Icons.chevron_right),
+            onTap: chercheMaj ? null : _verifierMaj,
           ),
         ],
       ),

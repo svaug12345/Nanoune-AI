@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/chat_controller.dart';
+import '../services/mise_a_jour.dart';
 import '../services/settings.dart';
 import '../theme/sv_theme.dart';
 import '../widgets/app_drawer.dart';
@@ -31,7 +32,16 @@ class _ChatScreenState extends State<ChatScreen> {
     ctrl.addListener(_changed);
     Settings.instance.addListener(_refresh);
     input.addListener(_refresh);
+    // Une fois par lancement : y a-t-il une nouvelle version sur GitHub ?
+    if (!_majVerifiee) {
+      _majVerifiee = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) MiseAJour.verifierAuLancement(context);
+      });
+    }
   }
+
+  static bool _majVerifiee = false;
 
   @override
   void dispose() {
