@@ -45,7 +45,7 @@ flutter build apk --release --split-per-abi --target-platform android-arm64 --da
 
 `config/defaults.json` (non versionné) contient `{"AGENT_ID": "agent_…", "SHEET_URL": "https://script.google.com/macros/s/…/exec?cle=…"}`.
 
-L'APK se trouve dans `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. Une APK compilée ainsi contient l'ID de l'agent et l'URL de la Sheet : ne la publie pas en public.
+L'APK se trouve dans `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. Une APK compilée ainsi contient l'ID de l'agent et l'URL de la Sheet : ne la publie pas en public. Les APK des releases GitHub sont compilées sans ce fichier : les deux valeurs se saisissent dans ⚙️.
 
 **Signature** : l'APK est signée avec `android/nanoun-release.jks`, en suivant `android/key.properties`. Ces deux fichiers sont exclus de Git et doivent être **sauvegardés en lieu sûr**. Sans eux, une nouvelle version ne pourra pas s'installer par-dessus l'ancienne : il faudrait désinstaller, et donc perdre les cours enregistrés.
 
