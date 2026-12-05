@@ -30,7 +30,7 @@ Chaque échange (écrit, vocal, nouveau cours) part dans une **Google Sheet** qu
 
 ## Les clés : rien dans le dépôt
 
-Le dépôt est public : **aucune clé n'y est**. Tout se règle dans l'appli (⚙️), et les valeurs sont stockées chiffrées sur le téléphone :
+Le dépôt est public : **aucune clé n'y est**. La clé Claude se saisit dans l'appli (⚙️) et reste chiffrée sur le téléphone. L'ID de l'agent et l'URL de la Sheet peuvent être intégrés à l'APK à la compilation (fichier `config/defaults.json`, exclu de Git) : Nanon n'a alors rien à régler. Ils restent modifiables dans ⚙️ > Réglages avancés.
 
 - **Clé API Claude** : https://console.anthropic.com > API Keys (une clé dédiée à l'appli, avec une limite de dépense).
 - **ID de l'agent ElevenLabs** (`agent_…`) : aucune clé ElevenLabs n'est nécessaire, l'agent est « public ». Ne publie pas cet ID : quelqu'un qui l'aurait pourrait l'utiliser avec ton crédit.
@@ -40,10 +40,12 @@ Le dépôt est public : **aucune clé n'y est**. Tout se règle dans l'appli (�
 
 ```
 flutter pub get
-flutter build apk --release
+flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define-from-file=config/defaults.json
 ```
 
-L'APK se trouve dans `build/app/outputs/flutter-apk/app-release.apk`.
+`config/defaults.json` (non versionné) contient `{"AGENT_ID": "agent_…", "SHEET_URL": "https://script.google.com/macros/s/…/exec?cle=…"}`.
+
+L'APK se trouve dans `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. Une APK compilée ainsi contient l'ID de l'agent et l'URL de la Sheet : ne la publie pas en public.
 
 **Signature** : l'APK est signée avec `android/nanoun-release.jks`, en suivant `android/key.properties`. Ces deux fichiers sont exclus de Git et doivent être **sauvegardés en lieu sûr**. Sans eux, une nouvelle version ne pourra pas s'installer par-dessus l'ancienne : il faudrait désinstaller, et donc perdre les cours enregistrés.
 
