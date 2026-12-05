@@ -1,0 +1,262 @@
+import 'package:elevenlabs_agents/elevenlabs_agents.dart';
+import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import '../services/prompts.dart';
+import '../services/settings.dart';
+import '../services/sheet_logger.dart';
+import '../services/store.dart';
+
+/// Conversation à voix haute avec l'agent ElevenLabs (cerveau : Claude).
+class VoiceScreen extends StatefulWidget {
+  final List<Cours> cours;
+  final String? consigne; // ex. « interroge-la à l'oral »
+  const VoiceScreen({super.key, this.cours = const [], this.consigne});
+
+  @override
+  State<VoiceScreen> createState() => _VoiceScreenState();
+}
+
+class _Ligne {
+  final bool user;
+  final String text;
+  _Ligne(this.user, this.text);
+}
+
+class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStateMixin {
+  late final ConversationClient client;
+  late final AnimationController pulse =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+  final lignes = <_Ligne>[];
+  final scroll = ScrollController();
+  String? erreur;
+  String? derniereQuestion;
+  final debut = DateTime.now();
+  bool _sauve = false;
+  bool _demarrage = true; // avant la première connexion
+
+  String get titre {
+    if (widget.cours.isEmpty) return 'Discussion à l\'oral';
+    return '${widget.consigne != null ? 'Interro orale' : 'Oral'} : ${widget.cours.map((c) => c.titre).join(', ')}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    client = ConversationClient(
+      callbacks: ConversationCallbacks(
+        onMessage: ({required message, required source}) => _onMessage(message, source == Role.user),
+        onError: (message, [context]) {
+          if (mounted) setState(() => erreur = message);
+        },
+      ),
+    )..addListener(() {
+        if (mounted) setState(() {});
+      });
+    _start();
+  }
+
+  Future<void> _start() async {
+    final s = Settings.instance;
+    if (s.agentId.isEmpty) {
+      setState(() => erreur = 'Ajoute l\'ID de l\'agent ElevenLabs dans les réglages ⚙️.');
+      return;
+    }
+    if (!(await Permission.microphone.request()).isGranted) {
+      setState(() => erreur = 'Autorise le micro pour parler avec ton prof.');
+      return;
+    }
+    var cours = widget.cours.isEmpty
+        ? 'Aucun cours choisi : discussion libre sur ses devoirs et ses questions.'
+        : coursTexte(widget.cours);
+    if (cours.length > 60000) cours = '${cours.substring(0, 60000)}\n[…cours tronqué]';
+    final sujet = widget.cours.map((c) => '« ${c.titre} »').join(' et ');
+    try {
+      await client.startSession(
+        agentId: s.agentId,
+        userId: s.prenom,
+        dynamicVariables: {
+          'prenom': s.prenom,
+          'profil': s.profil.isEmpty ? 'non précisé' : s.profil,
+          'cours': cours,
+          'consigne': widget.consigne ??
+              (widget.cours.isEmpty
+                  ? 'Discussion libre : réponds à ses questions et aide-la dans son travail.'
+                  : 'Réponds à ses questions sur ce cours et aide-la à le comprendre.'),
+          'accroche': widget.consigne != null
+              ? 'Salut ${s.prenom} ! On révise $sujet à l\'oral. Dis-moi quand tu es prête, et je te pose la première question.'
+              : widget.cours.isNotEmpty
+                  ? 'Coucou ${s.prenom} ! Qu\'est-ce que tu veux savoir sur $sujet ?'
+                  : 'Coucou ${s.prenom} ! Je t\'écoute, de quoi tu veux parler ?',
+        },
+      );
+    } catch (e) {
+      if (mounted) setState(() => erreur = 'Connexion à l\'agent impossible : $e');
+    } finally {
+      if (mounted) setState(() => _demarrage = false);
+    }
+  }
+
+  void _onMessage(String text, bool user) {
+    if (text.trim().isEmpty) return;
+    setState(() => lignes.add(_Ligne(user, text)));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+    });
+    if (user) {
+      derniereQuestion = derniereQuestion == null ? text : '$derniereQuestion $text';
+    } else {
+      SheetLogger.log(
+        type: 'vocal',
+        conversation: titre,
+        cours: widget.cours.map((c) => c.titre).join(', '),
+        question: derniereQuestion ?? '',
+        reponse: text,
+      );
+      derniereQuestion = null;
+    }
+  }
+
+  Future<void> _sauver() async {
+    if (_sauve || !lignes.any((l) => l.user)) return; // rien d'enregistré si elle n'a pas parlé
+    _sauve = true;
+    await Store.saveConversation(Conversation(
+      id: newId(),
+      date: debut,
+      maj: DateTime.now(),
+      titre: titre,
+      coursIds: widget.cours.map((c) => c.id).toList(),
+      vocal: true,
+      messages: [for (final l in lignes) Msg(role: l.user ? 'user' : 'assistant', text: l.text)],
+    ));
+  }
+
+  Future<void> _terminer() async {
+    if (client.status == ConversationStatus.connected) await client.endSession();
+    await _sauver();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    _sauver();
+    if (client.status != ConversationStatus.disconnected) client.endSession();
+    client.dispose();
+    pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = client.status;
+    final parle = status == ConversationStatus.connected && client.isSpeaking;
+    final texteStatut = erreur != null
+        ? 'Oups…'
+        : switch (status) {
+            ConversationStatus.connecting => 'Connexion…',
+            ConversationStatus.connected => client.isMuted ? 'Micro coupé' : (parle ? 'Je parle…' : 'Je t\'écoute…'),
+            ConversationStatus.disconnecting => 'Au revoir…',
+            ConversationStatus.disconnected => _demarrage ? 'Connexion…' : 'Terminé',
+          };
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _terminer();
+      },
+      child: Scaffold(
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(center: Alignment(0, -0.3), radius: 1.2, colors: [Color(0xFF2B2462), Color(0xFF120F2B)]),
+          ),
+          child: SafeArea(
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text(titre, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+              ),
+              const Spacer(),
+              Text(texteStatut, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 26),
+              AnimatedBuilder(
+                animation: pulse,
+                builder: (_, _) {
+                  final s = status != ConversationStatus.connected
+                      ? 1.0
+                      : parle
+                          ? 1.0 + 0.12 * pulse.value
+                          : 1.0 + 0.04 * pulse.value;
+                  return Transform.scale(
+                    scale: s,
+                    child: Container(
+                      width: 170,
+                      height: 170,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const RadialGradient(
+                          center: Alignment(-0.3, -0.4),
+                          colors: [Colors.white, Color(0xFFA99BFF), Color(0xFF6D5DFC), Color(0xFFFF7A8A)],
+                          stops: [0, 0.3, 0.6, 1],
+                        ),
+                        boxShadow: [BoxShadow(color: const Color(0xFFA99BFF).withValues(alpha: 0.6), blurRadius: 60 * s)],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 20),
+              if (erreur != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(erreur!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFB3BC))),
+                ),
+              const Spacer(),
+              SizedBox(
+                height: 170,
+                child: ListView(
+                  controller: scroll,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  children: [
+                    for (final l in lignes)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          l.user ? '« ${l.text} »' : l.text,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: l.user ? Colors.white60 : Colors.white,
+                            fontStyle: l.user ? FontStyle.italic : FontStyle.normal,
+                            fontSize: l.user ? 14 : 16,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  IconButton.filledTonal(
+                    iconSize: 30,
+                    onPressed: status == ConversationStatus.connected ? () => client.toggleMute() : null,
+                    icon: Icon(client.isMuted ? Icons.mic_off : Icons.mic),
+                  ),
+                  const SizedBox(width: 24),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF5C6E),
+                      padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+                    ),
+                    onPressed: _terminer,
+                    icon: const Icon(Icons.call_end),
+                    label: const Text('Terminer', style: TextStyle(fontSize: 16)),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}

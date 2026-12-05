@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <title>NanounAI</title>
+  <meta name="theme-color" content="#6d5dfc" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ============ DISCUTER ============ -->
+  <section id="view-chat" class="view active">
+    <header class="topbar">
+      <h1>✨ <span class="prenom">Nanon</span>AI</h1>
+      <button id="btn-new" class="ghost" title="Nouvelle conversation">＋ Nouvelle</button>
+    </header>
+    <div id="context-bar" class="context-bar hidden"></div>
+    <div id="messages" class="messages">
+      <div class="welcome">
+        <div class="big">👋</div>
+        <p>Salut <b class="prenom">Nanon</b> ! Pose-moi une question, envoie une photo d'exercice ou de cours, ou lance le <b>mode vocal</b> pour discuter à voix haute.</p>
+      </div>
+    </div>
+    <div id="pending" class="pending hidden"></div>
+    <form id="composer" class="composer">
+      <label class="icon-btn" title="Prendre une photo">📷
+        <input id="chat-photo" type="file" accept="image/*" capture="environment" hidden />
+      </label>
+      <label class="icon-btn" title="Choisir des photos">🖼️
+        <input id="chat-gallery" type="file" accept="image/*" multiple hidden />
+      </label>
+      <textarea id="input" rows="1" placeholder="Écris ta question…"></textarea>
+      <button type="button" id="btn-dictate" class="icon-btn" title="Dicter">🎤</button>
+      <button type="submit" id="btn-send" class="send" title="Envoyer">➤</button>
+    </form>
+    <button id="btn-voice" class="voice-fab" title="Mode vocal">🎧 Parler</button>
+  </section>
+
+  <!-- ============ MES COURS ============ -->
+  <section id="view-cours" class="view">
+    <header class="topbar"><h1>📚 Mes cours</h1></header>
+    <div class="scroll">
+      <div class="card add-card">
+        <h3>Ajouter un cours</h3>
+        <p class="muted">Prends en photo toutes les pages du cours, puis lance l'analyse.</p>
+        <div id="cours-pending" class="pending-grid"></div>
+        <div class="row">
+          <label class="btn">📷 Photo<input id="cours-photo" type="file" accept="image/*" capture="environment" hidden /></label>
+          <label class="btn">🖼️ Galerie<input id="cours-gallery" type="file" accept="image/*" multiple hidden /></label>
+        </div>
+        <input id="cours-note" type="text" placeholder="Précision (facultatif) : ex. « Histoire, chapitre 3 »" />
+        <button id="btn-analyse" class="btn primary" disabled>Analyser le cours</button>
+        <p id="cours-status" class="muted"></p>
+      </div>
+      <div id="cours-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ DÉTAIL D'UN COURS ============ -->
+  <section id="view-cours-detail" class="view">
+    <header class="topbar">
+      <button class="ghost" data-goto="cours">‹ Retour</button>
+      <h1 id="detail-title">Cours</h1>
+      <span></span>
+    </header>
+    <div class="scroll">
+      <div id="detail-actions" class="actions"></div>
+      <div id="detail-photos" class="photos"></div>
+      <div id="detail-body" class="card md"></div>
+      <button id="btn-delete-cours" class="btn danger">Supprimer ce cours</button>
+    </div>
+  </section>
+
+  <!-- ============ RÉVISER ============ -->
+  <section id="view-reviser" class="view">
+    <header class="topbar"><h1>🧠 Réviser</h1></header>
+    <div class="scroll">
+      <p class="muted pad">1. Choisis un ou plusieurs cours :</p>
+      <div id="reviser-list"></div>
+      <p class="muted pad">2. Choisis comment réviser :</p>
+      <div id="reviser-actions" class="actions"></div>
+    </div>
+  </section>
+
+  <!-- ============ HISTORIQUE ============ -->
+  <section id="view-historique" class="view">
+    <header class="topbar"><h1>🕘 Historique</h1></header>
+    <div class="scroll"><div id="historique-list"></div></div>
+  </section>
+
+  <!-- ============ NAVIGATION ============ -->
+  <nav class="tabbar">
+    <button data-goto="chat" class="active">💬<span>Discuter</span></button>
+    <button data-goto="cours">📚<span>Mes cours</span></button>
+    <button data-goto="reviser">🧠<span>Réviser</span></button>
+    <button data-goto="historique">🕘<span>Historique</span></button>
+  </nav>
+
+  <!-- ============ MODE VOCAL ============ -->
+  <div id="voice-overlay" class="voice-overlay hidden">
+    <div class="voice-status" id="voice-status">Je t'écoute…</div>
+    <button id="voice-orb" class="orb listening" aria-label="Micro"></button>
+    <div class="voice-hint" id="voice-hint">Parle, je t'écoute. Touche la bulle pour m'interrompre.</div>
+    <div class="voice-transcript">
+      <p id="voice-you" class="you"></p>
+      <p id="voice-ai" class="ai"></p>
+    </div>
+    <button id="voice-end" class="btn end">✕ Terminer</button>
+  </div>
+
+  <!-- ============ MOT DE PASSE ============ -->
+  <div id="login" class="modal hidden">
+    <form id="login-form" class="card">
+      <h3>🔒 Mot de passe</h3>
+      <input id="login-pass" type="password" placeholder="Mot de passe de l'appli" autocomplete="current-password" />
+      <button class="btn primary">Entrer</button>
+    </form>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

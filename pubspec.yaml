@@ -1,0 +1,31 @@
+name: nanoun_ai
+description: "A new Flutter project."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  elevenlabs_agents: ^0.6.1
+  flutter:
+    sdk: flutter
+  flutter_markdown_plus: ^1.0.12
+  flutter_secure_storage: ^11.2.0
+  http: ^1.6.0
+  image_picker: ^1.2.4
+  path_provider: ^2.1.6
+  permission_handler: ^13.0.2
+  shared_preferences: ^2.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+dependency_overrides:
+  # 14.x demande le SDK Android 37 (non reconnu par AGP 9.1) ; 13.0.1 suffit.
+  permission_handler_android: 13.0.1

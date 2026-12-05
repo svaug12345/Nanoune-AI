@@ -1,0 +1,228 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import 'settings.dart';
+import 'store.dart';
+
+class ClaudeException implements Exception {
+  final String message;
+  ClaudeException(this.message);
+  @override
+  String toString() => message;
+}
+
+/// Réponse complète d'un appel en streaming.
+class ClaudeReply {
+  final List<Map<String, dynamic>> content; // blocs à rejouer dans l'historique
+  final String text;
+  final String stopReason;
+  final Map<String, dynamic> usage;
+  ClaudeReply(this.content, this.text, this.stopReason, this.usage);
+}
+
+/// Appels à l'API Claude en HTTP (il n'existe pas de SDK officiel en Dart).
+class Claude {
+  static const _url = 'https://api.anthropic.com/v1/messages';
+  // Filet de sécurité : si le modèle refuse une demande, l'API relance sur un autre modèle.
+  static const _beta = 'server-side-fallback-2026-07-01';
+
+  static Map<String, String> _headers() => {
+        'content-type': 'application/json',
+        'x-api-key': Settings.instance.claudeKey,
+        'anthropic-version': '2026-10-21',
+        'anthropic-beta': _beta,
+      };
+
+  static String _errorMessage(int status, String body) {
+    String detail = '';
+    try {
+      detail = (jsonDecode(body)['error']?['message'] ?? '').toString();
+    } catch (_) {}
+    switch (status) {
+      case 401:
+        return 'Clé API Claude invalide. Vérifie-la dans les réglages ⚙️.';
+      case 402:
+      case 403:
+        return 'Accès refusé par Claude (crédit épuisé ?). $detail';
+      case 429:
+        return 'Trop de demandes d\'un coup, réessaie dans une minute.';
+      case 529:
+      case 503:
+        return 'Claude est surchargé, réessaie dans un instant.';
+      default:
+        return 'Erreur Claude ($status). $detail';
+    }
+  }
+
+  /// Convertit un message local en message API (les photos sont lues depuis le disque).
+  static Future<Map<String, dynamic>> toApi(Msg m) async {
+    if (m.role == 'assistant') return {'role': 'assistant', 'content': m.content ?? []};
+    if (m.role == 'system') return {'role': 'system', 'content': m.text};
+    final blocks = <Map<String, dynamic>>[];
+    for (final p in m.images) {
+      final f = File(p);
+      if (!await f.exists()) continue;
+      blocks.add({
+        'type': 'image',
+        'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(await f.readAsBytes())},
+      });
+    }
+    if (m.text.trim().isNotEmpty) blocks.add({'type': 'text', 'text': m.text.trim()});
+    return {'role': 'user', 'content': blocks};
+  }
+
+  /// Envoie la conversation et renvoie la réponse en streaming (onText reçoit chaque morceau).
+  static Future<ClaudeReply> stream({
+    required List<Map<String, dynamic>> system,
+    required List<Msg> messages,
+    required void Function(String delta) onText,
+    String effort = 'medium',
+  }) async {
+    final apiMessages = <Map<String, dynamic>>[];
+    for (final m in messages) {
+      apiMessages.add(await toApi(m));
+    }
+    final body = {
+      'model': Settings.instance.model,
+      'max_tokens': 64000,
+      'stream': true,
+      'fallbacks': 'default',
+      'cache_control': {'type': 'ephemeral'},
+      'output_config': {'effort': effort},
+      'system': system,
+      'messages': apiMessages,
+    };
+
+    final client = http.Client();
+    try {
+      final req = http.Request('POST', Uri.parse(_url))
+        ..headers.addAll(_headers())
+        ..body = jsonEncode(body);
+      final res = await client.send(req).timeout(const Duration(seconds: 60));
+      if (res.statusCode != 200) {
+        throw ClaudeException(_errorMessage(res.statusCode, await res.stream.bytesToString()));
+      }
+
+      // Reconstitue les blocs de la réponse à partir des événements SSE.
+      final blocks = <int, Map<String, dynamic>>{};
+      final text = StringBuffer();
+      var stopReason = '';
+      final usage = <String, dynamic>{};
+
+      final lines = res.stream.transform(utf8.decoder).transform(const LineSplitter());
+      await for (final line in lines) {
+        if (!line.startsWith('data:')) continue;
+        final data = line.substring(5).trim();
+        if (data.isEmpty) continue;
+        final ev = jsonDecode(data) as Map<String, dynamic>;
+        switch (ev['type']) {
+          case 'message_start':
+            usage.addAll(Map<String, dynamic>.from(ev['message']?['usage'] ?? {}));
+            break;
+          case 'content_block_start':
+            blocks[ev['index']] = Map<String, dynamic>.from(ev['content_block']);
+            break;
+          case 'content_block_delta':
+            final b = blocks[ev['index']];
+            final d = ev['delta'] as Map<String, dynamic>;
+            if (b == null) break;
+            switch (d['type']) {
+              case 'text_delta':
+                b['text'] = (b['text'] ?? '') + d['text'];
+                text.write(d['text']);
+                onText(d['text']);
+                break;
+              case 'thinking_delta':
+                b['thinking'] = (b['thinking'] ?? '') + d['thinking'];
+                break;
+              case 'signature_delta':
+                b['signature'] = d['signature'];
+                break;
+            }
+            break;
+          case 'message_delta':
+            stopReason = ev['delta']?['stop_reason'] ?? stopReason;
+            usage.addAll(Map<String, dynamic>.from(ev['usage'] ?? {}));
+            break;
+          case 'error':
+            throw ClaudeException('Erreur Claude : ${ev['error']?['message'] ?? 'inconnue'}');
+        }
+      }
+      final keys = blocks.keys.toList()..sort();
+      final content = [for (final k in keys) blocks[k]!];
+      return ClaudeReply(content, text.toString(), stopReason, usage);
+    } on SocketException {
+      throw ClaudeException('Pas de connexion internet.');
+    } on TimeoutException {
+      throw ClaudeException('Claude met trop de temps à répondre, réessaie.');
+    } finally {
+      client.close();
+    }
+  }
+
+  static const _coursSchema = {
+    'type': 'object',
+    'properties': {
+      'titre': {'type': 'string', 'description': 'Titre court du cours'},
+      'matiere': {'type': 'string', 'description': 'Matière (Maths, Français, Histoire-Géo, SVT, Anglais...)'},
+      'transcription': {
+        'type': 'string',
+        'description': 'Transcription fidèle et complète du cours en Markdown, dans l\'ordre des photos. Schémas décrits entre crochets.'
+      },
+      'resume': {'type': 'string', 'description': 'Résumé en 2-3 phrases de ce qu\'il faut retenir'},
+    },
+    'required': ['titre', 'matiere', 'transcription', 'resume'],
+    'additionalProperties': false,
+  };
+
+  /// Lit les photos d'un cours et renvoie {titre, matiere, transcription, resume}.
+  static Future<Map<String, dynamic>> analyseCours(List<String> photos, String precision) async {
+    final content = <Map<String, dynamic>>[];
+    for (final p in photos) {
+      content.add({
+        'type': 'image',
+        'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(await File(p).readAsBytes())},
+      });
+    }
+    final prenom = Settings.instance.prenom;
+    content.add({
+      'type': 'text',
+      'text': 'Ces photos sont des pages de cours de $prenom (manuscrites ou imprimées). '
+          'Recopie fidèlement tout le contenu, sans rien inventer ; si un passage est illisible, écris [illisible].'
+          '${precision.trim().isNotEmpty ? '\nPrécision de $prenom : ${precision.trim()}' : ''}',
+    });
+
+    final http.Response res;
+    try {
+      res = await http
+          .post(Uri.parse(_url),
+              headers: _headers(),
+              body: jsonEncode({
+                'model': Settings.instance.model,
+                'max_tokens': 16000,
+                'fallbacks': 'default',
+                'output_config': {
+                  'effort': 'medium',
+                  'format': {'type': 'json_schema', 'schema': _coursSchema},
+                },
+                'messages': [
+                  {'role': 'user', 'content': content}
+                ],
+              }))
+          .timeout(const Duration(minutes: 5));
+    } on SocketException {
+      throw ClaudeException('Pas de connexion internet.');
+    } on TimeoutException {
+      throw ClaudeException('L\'analyse a pris trop de temps, réessaie avec moins de photos.');
+    }
+    final bodyText = utf8.decode(res.bodyBytes);
+    if (res.statusCode != 200) throw ClaudeException(_errorMessage(res.statusCode, bodyText));
+    final j = jsonDecode(bodyText);
+    if (j['stop_reason'] == 'refusal') throw ClaudeException('Claude n\'a pas pu lire ces photos.');
+    final txt = (j['content'] as List).firstWhere((b) => b['type'] == 'text')['text'] as String;
+    return {...jsonDecode(txt) as Map<String, dynamic>, 'usage': j['usage']};
+  }
+}
