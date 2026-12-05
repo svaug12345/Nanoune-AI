@@ -9,6 +9,7 @@ import '../widgets/matrix.dart';
 import '../widgets/messages.dart';
 import '../widgets/photo_picker.dart';
 import 'brevet_screen.dart';
+import 'langues_screen.dart';
 import 'reviser_screen.dart';
 import 'voice_screen.dart';
 
@@ -149,9 +150,14 @@ class _ChatScreenState extends State<ChatScreen> {
               children: [
                 _Suggestion('🎙️', 'Parler au prof', _voice),
                 _Suggestion('🎤', 'Oral du brevet', () => _push(const BrevetScreen(onglet: 1))),
+                _Suggestion('🌍', 'Langues', () => _push(const LanguesScreen())),
                 _Suggestion('🎓', 'Réviser le brevet', () => _push(const BrevetScreen())),
                 _Suggestion('📸', 'Photo d\'un exercice', _photo),
                 _Suggestion('🧠', 'Réviser un cours', () => _push(const ReviserScreen())),
+                _Suggestion('🎨', 'Fais-moi un schéma', () {
+                  input.text = 'Fais-moi un schéma pour comprendre ';
+                  focus.requestFocus();
+                }),
                 _Suggestion('💡', 'Explique-moi…', () {
                   input.text = 'Explique-moi ';
                   focus.requestFocus();

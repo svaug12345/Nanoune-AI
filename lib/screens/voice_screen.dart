@@ -18,7 +18,9 @@ class VoiceScreen extends StatefulWidget {
   final String? contexte; // texte donné à l'agent à la place des cours (ex. oral du brevet)
   final String? titreSession;
   final String? accroche;
-  const VoiceScreen({super.key, this.cours = const [], this.consigne, this.contexte, this.titreSession, this.accroche});
+  final String? langue; // code de langue d'écoute au départ (en, de, es) ; français sinon
+  const VoiceScreen(
+      {super.key, this.cours = const [], this.consigne, this.contexte, this.titreSession, this.accroche, this.langue});
 
   @override
   State<VoiceScreen> createState() => _VoiceScreenState();
@@ -93,6 +95,7 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
       await client.startSession(
         agentId: s.agentId,
         userId: s.prenom,
+        overrides: widget.langue == null ? null : ConversationOverrides(agent: AgentOverrides(language: widget.langue)),
         dynamicVariables: {
           'prenom': s.prenom,
           'profil': s.profil.isEmpty ? 'non précisé' : s.profil,

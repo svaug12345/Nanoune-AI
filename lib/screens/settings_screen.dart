@@ -21,7 +21,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final sheetUrl = TextEditingController(text: s.sheetUrl);
   late final prenom = TextEditingController(text: s.prenom);
   late final profil = TextEditingController(text: s.profil);
-  bool cacheCle = true;
+  final bool cacheCle = true;
+
+  List<String> get _manquants => [
+        if (s.claudeKey.isEmpty) 'clé Claude',
+        if (s.agentId.isEmpty) 'agent vocal',
+        if (s.sheetUrl.isEmpty) 'journal',
+      ];
+  bool get _toutBranche => _manquants.isEmpty;
+
+  /// Erreur fréquente : l'adresse du tableur au lieu de celle du script.
+  String? _verifierUrl() {
+    final u = sheetUrl.text.trim();
+    if (u.isEmpty) return null;
+    if (u.contains('docs.google.com')) {
+      return 'C\'est l\'adresse du tableur. Il faut celle du script : https://script.google.com/macros/s/…/exec?cle=…';
+    }
+    if (!u.startsWith('https://script.google.com/')) return 'L\'adresse du journal doit commencer par https://script.google.com/';
+    return null;
+  }
   String version = '';
   bool chercheMaj = false;
 
@@ -57,6 +75,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La clé API Claude est obligatoire.')));
       return;
     }
+    final err = _verifierUrl();
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('⚠️ $err')));
+      return;
+    }
     await s.save(
       claudeKey: claudeKey.text,
       agentId: agentId.text,
@@ -74,6 +97,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _testSheet() async {
+    final err = _verifierUrl();
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('⚠️ $err')));
+      return;
+    }
     await s.save(
       claudeKey: claudeKey.text,
       agentId: agentId.text,
@@ -83,8 +111,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     final ok = await SheetLogger.test();
     if (!mounted) return;
+    setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? '✅ Ligne de test envoyée : regarde ta Google Sheet.' : '⚠️ Échec : vérifie l\'URL du script.'),
+      content: Text(ok ? '✅ Ligne de test envoyée : regarde le journal.' : '⚠️ Échec : vérifie l\'URL du script.'),
     ));
   }
 
@@ -99,12 +128,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             labelText: label,
             hintText: hint,
             border: const OutlineInputBorder(),
-            suffixIcon: secret
-                ? IconButton(
-                    icon: Icon(cacheCle ? Icons.visibility : Icons.visibility_off),
-                    onPressed: () => setState(() => cacheCle = !cacheCle),
-                  )
-                : null,
           ),
         ),
       );
@@ -126,25 +149,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           _field(prenom, 'Prénom'),
           _field(profil, 'Profil', hint: 'ex. élève de 4e, aime les exemples concrets', lines: 2),
-          const Text('Claude Opus 5.5 (questions écrites, photos, cours)', style: titre),
-          const SizedBox(height: 8),
-          _field(claudeKey, 'Clé API Claude', hint: 'sk-ant-…', secret: true),
-          // Agent vocal et journal : déjà réglés dans l'appli, cachés pour l'élève.
+          // Les connexions (clé Claude, agent vocal, journal) sont masquées :
+          // repliées une fois réglées, et jamais affichées en clair.
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
-              initiallyExpanded: agentIdDefaut.isEmpty || sheetUrlDefaut.isEmpty,
-              title: const Text('Réglages avancés (parent)', style: titre),
-              subtitle: const Text('Agent vocal et journal des échanges : déjà configurés.'),
+              initiallyExpanded: !_toutBranche,
+              title: const Text('Connexions (parent)', style: titre),
+              subtitle: Text(_toutBranche
+                  ? '✅ Tout est branché : rien à faire ici.'
+                  : 'À remplir une fois par un parent : ${_manquants.join(', ')}.'),
               children: [
                 const SizedBox(height: 8),
-                _field(agentId, 'ID de l\'agent ElevenLabs', hint: 'agent_…'),
-                _field(sheetUrl, 'URL du script Google Sheet', hint: 'https://script.google.com/macros/s/…/exec'),
+                _field(claudeKey, 'Clé API Claude', hint: 'sk-ant-…', secret: true),
+                _field(agentId, 'ID de l\'agent vocal', hint: 'agent_…', secret: true),
+                _field(sheetUrl, 'Adresse du script du journal', hint: 'https://script.google.com/macros/s/…/exec?cle=…', secret: true),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
-                      onPressed: _testSheet, icon: const Icon(Icons.send), label: const Text('Tester l\'envoi vers la Sheet')),
+                      onPressed: _testSheet, icon: const Icon(Icons.send), label: const Text('Tester l\'envoi vers le journal')),
                 ),
               ],
             ),
