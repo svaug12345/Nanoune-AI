@@ -2,6 +2,7 @@ import 'package:elevenlabs_agents/elevenlabs_agents.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../services/programme.dart';
 import '../services/prompts.dart';
 import '../services/settings.dart';
 import '../services/sheet_logger.dart';
@@ -13,7 +14,10 @@ import '../widgets/matrix.dart';
 class VoiceScreen extends StatefulWidget {
   final List<Cours> cours;
   final String? consigne; // ex. « interroge-la à l'oral »
-  const VoiceScreen({super.key, this.cours = const [], this.consigne});
+  final String? contexte; // texte donné à l'agent à la place des cours (ex. oral du brevet)
+  final String? titreSession;
+  final String? accroche;
+  const VoiceScreen({super.key, this.cours = const [], this.consigne, this.contexte, this.titreSession, this.accroche});
 
   @override
   State<VoiceScreen> createState() => _VoiceScreenState();
@@ -38,6 +42,7 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
   bool _demarrage = true; // avant la première connexion
 
   String get titre {
+    if (widget.titreSession != null) return widget.titreSession!;
     if (widget.cours.isEmpty) return 'Discussion à l\'oral';
     return '${widget.consigne != null ? 'Interro orale' : 'Oral'} : ${widget.cours.map((c) => c.titre).join(', ')}';
   }
@@ -68,9 +73,10 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
       setState(() => erreur = 'Autorise le micro pour parler avec ton prof.');
       return;
     }
-    var cours = widget.cours.isEmpty
-        ? 'Aucun cours choisi : discussion libre sur ses devoirs et ses questions.'
-        : coursTexte(widget.cours);
+    var cours = widget.contexte ??
+        (widget.cours.isEmpty
+            ? 'Aucun cours choisi : discussion libre sur ses devoirs et ses questions.\n\nRÈGLES DU BREVET 2027 :\n${Programme.get('brevet')}'
+            : coursTexte(widget.cours));
     if (cours.length > 60000) cours = '${cours.substring(0, 60000)}\n[…cours tronqué]';
     final sujet = widget.cours.map((c) => '« ${c.titre} »').join(' et ');
     try {
@@ -85,11 +91,12 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
               (widget.cours.isEmpty
                   ? 'Discussion libre : réponds à ses questions et aide-la dans son travail.'
                   : 'Réponds à ses questions sur ce cours et aide-la à le comprendre.'),
-          'accroche': widget.consigne != null
-              ? 'Salut ${s.prenom} ! On révise $sujet à l\'oral. Dis-moi quand tu es prête, et je te pose la première question.'
-              : widget.cours.isNotEmpty
-                  ? 'Coucou ${s.prenom} ! Qu\'est-ce que tu veux savoir sur $sujet ?'
-                  : 'Coucou ${s.prenom} ! Je t\'écoute, de quoi tu veux parler ?',
+          'accroche': widget.accroche ??
+              (widget.consigne != null
+                  ? 'Salut ${s.prenom} ! On révise $sujet à l\'oral. Dis-moi quand tu es prête, et je te pose la première question.'
+                  : widget.cours.isNotEmpty
+                      ? 'Coucou ${s.prenom} ! Qu\'est-ce que tu veux savoir sur $sujet ?'
+                      : 'Coucou ${s.prenom} ! Je t\'écoute, de quoi tu veux parler ?'),
         },
       );
     } catch (e) {

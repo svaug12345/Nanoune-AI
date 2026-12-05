@@ -53,4 +53,17 @@ class Settings extends ChangeNotifier {
     await p.setString('model', this.model);
     notifyListeners();
   }
+
+  /// Change seulement le modèle (sélecteur en haut de la discussion).
+  Future<void> setModel(String m) async {
+    model = m;
+    final p = await SharedPreferences.getInstance();
+    await p.setString('model', m);
+    notifyListeners();
+  }
+
+  static const modeles = {
+    'claude-opus-5-5': ('Opus 5.5', 'Le plus fort, pour bien comprendre'),
+    'claude-sonnet-5-5': ('Sonnet 5.5', 'Rapide et 2× moins cher'),
+  };
 }

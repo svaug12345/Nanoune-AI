@@ -1,3 +1,4 @@
+import 'programme.dart';
 import 'settings.dart';
 import 'store.dart';
 
@@ -12,10 +13,15 @@ Ta façon de faire :
 - Quand tu l'interroges (quiz, flashcards), tu poses UNE question à la fois, tu attends sa réponse, tu corriges avec gentillesse, puis tu passes à la suivante. À la fin, tu fais un petit bilan (points forts, points à revoir).
 - Si une photo est floue ou illisible, dis-le et demande-en une autre.
 - Si tu n'es pas sûr d'une information, dis-le honnêtement.
-- Mise en forme : Markdown léger (titres courts, listes, **gras**), formules en texte simple.''';
+- Mise en forme : Markdown léger (titres courts, listes, **gras**), formules en texte simple.
+- ${s.prenom} est en 3e et passe le brevet en juin 2027. Tu as en mémoire le programme officiel de 3e et les règles du brevet (documents ci-dessous) : appuie-toi dessus pour rester exactement dans le programme, et pour les sujets blancs respecte le format, la durée et le barème officiels. Si un point y est marqué « à vérifier », dis-le.''';
   final blocks = <Map<String, dynamic>>[
     {'type': 'text', 'text': base}
   ];
+  final prog = Programme.tout;
+  if (prog.isNotEmpty) {
+    blocks.add({'type': 'text', 'text': 'Ta mémoire : le programme officiel de 3e et le brevet.\n\n$prog'});
+  }
   if (cours.isNotEmpty) {
     blocks.add({
       'type': 'text',

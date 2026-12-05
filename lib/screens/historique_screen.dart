@@ -61,7 +61,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                             '${_heure(c.maj)} · ${c.messages.where((m) => m.role == 'user').length} message(s)'),
                         onTap: () async {
                           if (c.vocal) {
-                            Navigator.of(context).push(MaterialPageRoute(builder: (_) => _Transcript(conv: c)));
+                            Navigator.of(context).push(MaterialPageRoute(builder: (_) => TranscriptScreen(conv: c)));
                           } else {
                             await ChatController.instance.ouvrir(c);
                             goToChat();
@@ -77,9 +77,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
 }
 
 /// Affiche le texte d'une conversation vocale.
-class _Transcript extends StatelessWidget {
+class TranscriptScreen extends StatelessWidget {
   final Conversation conv;
-  const _Transcript({required this.conv});
+  const TranscriptScreen({super.key, required this.conv});
 
   @override
   Widget build(BuildContext context) => Scaffold(

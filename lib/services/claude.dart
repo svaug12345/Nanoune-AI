@@ -90,7 +90,7 @@ class Claude {
       'max_tokens': 64000,
       'stream': true,
       'fallbacks': 'default',
-      'cache_control': {'type': 'ephemeral'},
+      'cache_control': {'type': 'ephemeral', 'ttl': '1h'}, // le programme reste en cache 1 h
       'output_config': {'effort': effort},
       'system': system,
       'messages': apiMessages,

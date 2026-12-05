@@ -4,13 +4,21 @@ Appli Android (Flutter) pour prendre ses cours en photo, poser ses questions et 
 
 ## Ce que fait l'appli
 
-| Onglet | Fonction |
+L'écran principal ressemble à l'appli Claude : une conversation, un menu latéral (☰) avec les rubriques et les conversations récentes, et un sélecteur de modèle en haut.
+
+| Rubrique | Fonction |
 |---|---|
-| 💬 **Discuter** | Questions écrites et photos d'exercices, avec Claude (API Anthropic). |
-| 🎙️ **Parler** (bouton) | Conversation à voix haute avec l'agent ElevenLabs « Prof de Nanon », dont le cerveau est Claude Sonnet 5.5. |
+| 💬 **Conversation** | Questions écrites et photos d'exercices, avec Claude. Bouton micro pour parler à voix haute avec l'agent ElevenLabs. |
 | 📚 **Mes cours** | Photographier les pages d'un cours. Claude les retranscrit, trouve le titre et la matière, et fait un résumé. |
 | 🧠 **Réviser** | Choisir des cours, puis : interrogation orale, explication, fiche, quiz, flashcards ou pièges fréquents. |
-| 🕘 **Historique** | Reprendre une conversation écrite ou relire une conversation vocale. |
+| 🎓 **Brevet** | Épreuves écrites (sujet blanc noté, exercice type, questions flash, méthode, interro orale) et **simulation de l'oral** avec un jury vocal, qui finit par un retour et une note estimée sur 20. |
+
+## Le programme en mémoire
+
+`assets/programme/` contient le programme officiel de 3e (français, maths, histoire-géo-EMC, sciences, autres matières) et les règles du brevet 2027 (écrits et oral), rédigés à partir des textes officiels en décembre 2026. Les points incertains y sont marqués « à vérifier ».
+
+- À l'écrit, Claude reçoit tout le programme dans chaque conversation (mis en cache 1 h pour limiter le coût).
+- À l'oral, l'agent reçoit le document utile à la séance (la matière interrogée, les règles de l'oral, ou les règles du brevet).
 
 ## Les logs
 
@@ -43,12 +51,15 @@ L'APK se trouve dans `build/app/outputs/flutter-apk/app-release.apk`.
 
 ```
 lib/
-  main.dart                  navigation (4 onglets)
+  main.dart                  démarrage, thème
   services/claude.dart       appels à l'API Claude (streaming, lecture des cours)
   services/prompts.dart      consignes du prof et façons de réviser
   services/sheet_logger.dart envoi des logs vers la Google Sheet
   services/store.dart        cours et conversations stockés sur le téléphone
   screens/voice_screen.dart  mode vocal (agent ElevenLabs)
+  screens/brevet_screen.dart rubrique Brevet (écrits, oral)
+  services/programme.dart    programme de 3e embarqué
+  widgets/app_drawer.dart    menu latéral
   theme/sv_theme.dart        charte SV (couleurs, polices), thème sombre
   widgets/matrix.dart        effets Matrix : pluie de caractères, texte qui se déchiffre
   widgets/splash.dart        écran de lancement

@@ -1,25 +1,23 @@
 import 'package:flutter/material.dart';
 
 import 'screens/chat_screen.dart';
-import 'screens/cours_screen.dart';
-import 'screens/historique_screen.dart';
-import 'screens/reviser_screen.dart';
 import 'screens/settings_screen.dart';
+import 'services/programme.dart';
 import 'services/settings.dart';
 import 'services/sheet_logger.dart';
 import 'services/store.dart';
 import 'theme/sv_theme.dart';
 import 'widgets/splash.dart';
 
-
-/// Onglet affiché (les autres écrans l'utilisent pour ouvrir « Discuter »).
-final tabNotifier = ValueNotifier<int>(0);
-void goToChat() => tabNotifier.value = 0;
+/// Navigateur global : permet de revenir à la discussion depuis n'importe quel écran.
+final navKey = GlobalKey<NavigatorState>();
+void goToChat() => navKey.currentState?.popUntil((r) => r.isFirst);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.init();
   await Settings.instance.load();
+  await Programme.charger();
   SheetLogger.flush();
   runApp(const NanounApp());
 }
@@ -32,6 +30,7 @@ class NanounApp extends StatelessWidget {
     return MaterialApp(
       title: 'Nanoune AI',
       debugShowCheckedModeBanner: false,
+      navigatorKey: navKey,
       // Thème sombre SV : sarcelle sur fond presque noir, pour l'ambiance Matrix.
       theme: buildSvTheme(Brightness.dark),
       home: Splash(
@@ -41,64 +40,9 @@ class NanounApp extends StatelessWidget {
   }
 }
 
-class HomeShell extends StatefulWidget {
+/// L'écran principal : la discussion, avec le menu latéral (comme l'appli Claude).
+class HomeShell extends StatelessWidget {
   const HomeShell({super.key});
-
   @override
-  State<HomeShell> createState() => _HomeShellState();
-}
-
-class _HomeShellState extends State<HomeShell> {
-  int tab = 0;
-  final _keys = List.generate(4, (_) => UniqueKey());
-
-  @override
-  void initState() {
-    super.initState();
-    tabNotifier.addListener(_onTab);
-  }
-
-  @override
-  void dispose() {
-    tabNotifier.removeListener(_onTab);
-    super.dispose();
-  }
-
-  void _onTab() => setState(() {
-        tab = tabNotifier.value;
-        if (tab != 0) _keys[tab] = UniqueKey(); // rafraîchit les listes
-      });
-
-  void setTab(int i) {
-    if (tabNotifier.value == i) {
-      _onTab();
-    } else {
-      tabNotifier.value = i;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pages = [
-      const ChatScreen(),
-      CoursScreen(key: _keys[1]),
-      ReviserScreen(key: _keys[2]),
-      HistoriqueScreen(key: _keys[3]),
-    ];
-    return Scaffold(
-      body: IndexedStack(index: tab, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: setTab,
-        backgroundColor: context.sv.surfaceRaised,
-        indicatorColor: context.sv.tealSoft,
-        destinations: const [
-          NavigationDestination(icon: Text('💬', style: TextStyle(fontSize: 22)), label: 'Discuter'),
-          NavigationDestination(icon: Text('📚', style: TextStyle(fontSize: 22)), label: 'Mes cours'),
-          NavigationDestination(icon: Text('🧠', style: TextStyle(fontSize: 22)), label: 'Réviser'),
-          NavigationDestination(icon: Text('🕘', style: TextStyle(fontSize: 22)), label: 'Historique'),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const ChatScreen();
 }

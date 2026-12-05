@@ -50,6 +50,19 @@ class ChatController extends ChangeNotifier {
       kept.add(await Store.keepPhoto(p));
     }
     conv!.messages.add(Msg(role: 'user', text: text.trim(), images: kept));
+    await _repondre(text.trim() + (kept.isNotEmpty ? ' [+${kept.length} photo(s)]' : ''));
+  }
+
+  /// Refait la dernière réponse (bouton « Réessayer »).
+  Future<void> relancer() async {
+    final m = conv?.messages;
+    if (busy || m == null || m.isEmpty || m.last.role != 'assistant') return;
+    m.removeLast();
+    final q = m.lastWhere((x) => x.role == 'user', orElse: () => Msg(role: 'user', text: ''));
+    await _repondre(q.text, retry: true);
+  }
+
+  Future<void> _repondre(String question, {bool retry = false}) async {
     busy = true;
     streaming = '';
     error = null;
@@ -78,13 +91,13 @@ class ChatController extends ChangeNotifier {
         type: 'écrit',
         conversation: conv!.titre,
         cours: cours.map((c) => c.titre).join(', '),
-        question: text.trim() + (kept.isNotEmpty ? ' [+${kept.length} photo(s)]' : ''),
+        question: question,
         reponse: reply.text,
         usage: reply.usage,
       );
     } catch (e) {
       // On retire la question restée sans réponse pour pouvoir la renvoyer.
-      conv!.messages.removeLast();
+      if (!retry) conv!.messages.removeLast();
       if (conv!.messages.isEmpty) conv = null;
       error = e.toString();
     } finally {
