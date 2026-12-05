@@ -15,6 +15,13 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
+    // Bibliothèques natives compressées dans l'APK : fichier ~2× plus léger à envoyer.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     namespace = "fr.svaug.nanoun_ai"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
