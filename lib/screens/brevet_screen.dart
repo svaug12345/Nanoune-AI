@@ -152,7 +152,8 @@ class _Ecrits extends StatelessWidget {
       return;
     }
     final ctrl = ChatController.instance;
-    ctrl.nouvelle();
+    // Sujet blanc, exercice type… : on joint les règles du brevet et le programme de la matière.
+    ctrl.nouvelle(avecDocs: ['brevet', e.programme]);
     goToChat();
     ctrl.envoyer(prompt);
   }
@@ -290,7 +291,7 @@ ${Programme.get('oral-brevet')}''';
   void _chat(String prompt) async {
     await _sauver();
     final ctrl = ChatController.instance;
-    ctrl.nouvelle();
+    ctrl.nouvelle(avecDocs: ['oral-brevet']); // règles et grille de l'oral
     goToChat();
     ctrl.envoyer('$prompt\n\nMon sujet d\'oral : ${sujet.text.trim().isEmpty ? '(je ne l\'ai pas encore choisi)' : sujet.text.trim()}'
         '${notes.text.trim().isEmpty ? '' : '\nMes notes :\n${notes.text.trim()}'}');

@@ -98,6 +98,9 @@ class _CoursScreenState extends State<CoursScreen> {
         question: '${kept.length} photo(s)${note.text.trim().isNotEmpty ? ' — ${note.text.trim()}' : ''}',
         reponse: c.resume,
         usage: r['usage'],
+        modele: r['modele'] ?? '',
+        contexte: 'lecture de cours',
+        pieces: kept.length,
       );
       pending.clear();
       note.clear();

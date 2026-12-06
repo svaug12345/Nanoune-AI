@@ -166,6 +166,7 @@ class Conversation {
   String titre;
   final List<String> coursIds;
   String? projetId; // projet auquel appartient la conversation (facultatif)
+  final List<String> docs; // documents du programme joints (ex. 'brevet', 'maths'), souvent aucun
   final bool vocal; // conversation faite avec l'agent vocal (lecture seule)
   final List<Msg> messages;
 
@@ -176,6 +177,7 @@ class Conversation {
     required this.titre,
     required this.coursIds,
     this.projetId,
+    this.docs = const [],
     this.vocal = false,
     required this.messages,
   });
@@ -187,6 +189,7 @@ class Conversation {
         'titre': titre,
         'coursIds': coursIds,
         if (projetId != null) 'projetId': projetId,
+        if (docs.isNotEmpty) 'docs': docs,
         'vocal': vocal,
         'messages': messages.map((m) => m.toJson()).toList(),
       };
@@ -198,6 +201,7 @@ class Conversation {
         titre: j['titre'] ?? '',
         coursIds: List<String>.from(j['coursIds'] ?? const []),
         projetId: j['projetId'],
+        docs: List<String>.from(j['docs'] ?? const []),
         vocal: j['vocal'] ?? false,
         messages: (j['messages'] as List).map((m) => Msg.fromJson(m)).toList(),
       );

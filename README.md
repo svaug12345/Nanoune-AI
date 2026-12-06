@@ -18,15 +18,27 @@ Le **[+]** ouvre : Appareil photo, Photos, Fichiers (PDF, textes, images), Proje
 
 ## Le programme en mémoire
 
-`assets/programme/` contient le programme officiel de 3e (français, maths, histoire-géo-EMC, sciences, autres matières) et les règles du brevet 2027 (écrits et oral), rédigés à partir des textes officiels en décembre 2026. Les points incertains y sont marqués « à vérifier ».
+`assets/programme/` contient le programme officiel de 3e et les règles du brevet 2027 (écrits et oral), rédigés à partir des textes officiels en décembre 2026. Les points incertains y sont marqués « à vérifier ».
 
-- À l'écrit, Claude reçoit tout le programme dans chaque conversation (mis en cache 1 h pour limiter le coût).
-- À l'oral, l'agent reçoit le document utile à la séance (la matière interrogée, les règles de l'oral, ou les règles du brevet).
+Pour limiter la dépense, ces documents ne sont **plus envoyés dans chaque conversation** (c'était environ 80 000 jetons, soit 0,65 $ par conversation) :
+
+- Conversation normale : rien n'est joint ; un résumé de 5 lignes des changements du brevet 2027 est dans les consignes.
+- Rubrique **Brevet**, épreuve écrite : règles du brevet + programme de la matière choisie.
+- Préparation de l'oral (écrit) : règles de l'oral.
+- Mode vocal : l'agent ElevenLabs reçoit le document utile à la séance (coût ElevenLabs, pas Claude).
+
+Le cache dure 5 minutes (écriture à 1,25× le prix, relecture à 0,1×).
+
+## Plafond de dépense
+
+⚙️ > Connexions (parent) > **Plafond de dépense par jour** (1,50 $ par défaut, 0 = aucun). Une fois atteint, l'appli refuse les questions écrites jusqu'au lendemain : ça protège la limite mensuelle de l'espace de travail Claude. Le coût est une estimation calculée sur le téléphone (tarif Opus 5.5) ; la vraie facture est dans la Console Claude.
 
 ## Les logs
 
-Chaque échange (écrit, vocal, nouveau cours) part dans une **Google Sheet** que tu peux consulter. L'installation est décrite dans [`google-sheet/Code.gs`](google-sheet/Code.gs).
+Chaque échange (écrit, vocal, nouveau cours) part dans une **Google Sheet** que tu peux consulter. L'installation et la mise à jour sont décrites dans [`google-sheet/Code.gs`](google-sheet/Code.gs).
 
+- Onglet **Journal** : une ligne par échange, avec les jetons (entrée, sortie, cache écrit, cache lu), le **coût estimé**, le modèle, ce qui a été joint (projet, documents, cours, nombre de messages) et le cumul du jour.
+- Onglet **Synthèse** : dépense par jour, par type d'échange et les 15 échanges les plus chers.
 - Sans réseau, les échanges attendent sur le téléphone et repartent au prochain lancement.
 - Une copie complète reste aussi sur le téléphone (`journal.jsonl`).
 - Les conversations vocales sont également visibles dans ElevenLabs (Agents > Conversations).
@@ -39,18 +51,27 @@ Le dépôt est public : **aucune clé n'y est**. La clé Claude se saisit dans l
 - **ID de l'agent ElevenLabs** (`agent_…`) : aucune clé ElevenLabs n'est nécessaire, l'agent est « public ». Ne publie pas cet ID : quelqu'un qui l'aurait pourrait l'utiliser avec ton crédit.
 - **URL du script Google Sheet**.
 
-## Compiler l'APK
+## Compiler et publier (sans PC)
+
+Le robot GitHub [`.github/workflows/publier.yml`](.github/workflows/publier.yml) compile l'APK signée et publie la release `vX.Y.Z` avec `NanouneAI.apk`. L'appli la propose ensuite toute seule.
+
+- **Automatique** : dès que `pubspec.yaml` change sur `main` (ex. fusion d'une PR qui monte la version).
+- **À la main** : appli GitHub > Actions > « Publier Nanoune AI » > Run workflow.
+- Les notes de version viennent de [`CHANGELOG.md`](CHANGELOG.md) (section de la version).
+- Secrets à créer une fois (Settings > Secrets and variables > Actions) : `KEYSTORE_BASE64` (la clé `android/nanoun-release.jks` en base64), `STOREPASSWORD`, `KEYALIAS`, `KEYPASSWORD` (valeurs de `android/key.properties`).
+
+Les APK des releases sont compilées sans `config/defaults.json` : l'ID de l'agent et l'URL de la Sheet se saisissent dans ⚙️.
+
+**Compiler sur le PC (si besoin)** :
 
 ```
 flutter pub get
 flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define-from-file=config/defaults.json
 ```
 
-`config/defaults.json` (non versionné) contient `{"AGENT_ID": "agent_…", "SHEET_URL": "https://script.google.com/macros/s/…/exec?cle=…"}`.
+Une APK compilée avec `config/defaults.json` contient l'ID de l'agent et l'URL de la Sheet : ne la publie pas en public.
 
-L'APK se trouve dans `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. Une APK compilée ainsi contient l'ID de l'agent et l'URL de la Sheet : ne la publie pas en public. Les APK des releases GitHub sont compilées sans ce fichier : les deux valeurs se saisissent dans ⚙️.
-
-**Signature** : l'APK est signée avec `android/nanoun-release.jks`, en suivant `android/key.properties`. Ces deux fichiers sont exclus de Git et doivent être **sauvegardés en lieu sûr**. Sans eux, une nouvelle version ne pourra pas s'installer par-dessus l'ancienne : il faudrait désinstaller, et donc perdre les cours enregistrés.
+**Signature** : `android/nanoun-release.jks` et `android/key.properties` sont exclus de Git et doivent être **sauvegardés en lieu sûr**. Sans eux, une nouvelle version ne pourra pas s'installer par-dessus l'ancienne : il faudrait désinstaller, et donc perdre les cours enregistrés.
 
 ## Structure
 
@@ -61,6 +82,7 @@ lib/
   services/prompts.dart      consignes du prof et façons de réviser
   services/sheet_logger.dart envoi des logs vers la Google Sheet
   services/store.dart        cours, conversations, projets et fichiers stockés sur le téléphone
+  services/conso.dart        coût estimé de chaque appel, plafond de dépense par jour
   services/fichiers.dart     choix de fichiers (canal Android) et envoi à Claude (PDF, texte, image)
   screens/projets_screen.dart projets : instructions, fichiers, conversations
   screens/voice_screen.dart  mode vocal (agent ElevenLabs)

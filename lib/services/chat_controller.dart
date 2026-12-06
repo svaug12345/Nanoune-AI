@@ -13,12 +13,18 @@ class ChatController extends ChangeNotifier {
   Conversation? conv;
   List<Cours> cours = [];
   Projet? projet; // projet de la conversation en cours (comme dans Claude)
+  /// Documents du programme à joindre (ex. ['brevet', 'maths']).
+  /// Vide par défaut : Claude connaît déjà le programme de 3e, et chaque document
+  /// envoyé se paie à chaque conversation. On ne les joint que là où ils servent
+  /// vraiment (sujets blancs, épreuves du brevet, oral).
+  List<String> docs = [];
   bool busy = false;
   String streaming = ''; // réponse en cours d'écriture
   String? error;
 
-  void nouvelle({List<Cours> avecCours = const [], Projet? dansProjet}) {
+  void nouvelle({List<Cours> avecCours = const [], Projet? dansProjet, List<String> avecDocs = const []}) {
     conv = null;
+    docs = List.of(avecDocs);
     cours = List.of(avecCours);
     projet = dansProjet;
     streaming = '';
@@ -31,6 +37,7 @@ class ChatController extends ChangeNotifier {
     conv = c;
     cours = tous.where((x) => c.coursIds.contains(x.id)).toList();
     projet = c.projetId == null ? null : await Store.getProjet(c.projetId!);
+    docs = List.of(c.docs);
     streaming = '';
     error = null;
     notifyListeners();
@@ -77,6 +84,7 @@ class ChatController extends ChangeNotifier {
       titre: titre,
       coursIds: cours.map((c) => c.id).toList(),
       projetId: projet?.id,
+      docs: List.of(docs),
       messages: [],
     );
     if (conv!.titre.length > 60) conv!.titre = '${conv!.titre.substring(0, 60)}…';
@@ -111,7 +119,7 @@ class ChatController extends ChangeNotifier {
 
     try {
       final reply = await Claude.stream(
-        system: systemPrompt(cours, projet: projet),
+        system: systemPrompt(cours, projet: projet, docs: docs),
         messages: conv!.messages,
         joints: projet?.fichiers ?? const [],
         jointsTitre: 'Fichiers du projet « ${projet?.nom ?? ''} » :',
@@ -133,10 +141,20 @@ class ChatController extends ChangeNotifier {
       SheetLogger.log(
         type: 'écrit',
         conversation: conv!.titre,
-        cours: [if (projet != null) '📁 ${projet!.nom}', ...cours.map((c) => c.titre)].join(', '),
+        cours: cours.map((c) => c.titre).join(', '),
         question: question,
         reponse: reply.text,
         usage: reply.usage,
+        modele: reply.model,
+        // Ce qui alourdit la requête : utile pour comprendre ce qui coûte.
+        contexte: [
+          if (projet != null) 'projet « ${projet!.nom} » (${projet!.fichiers.length} fichier(s))',
+          if (docs.isNotEmpty) 'docs : ${docs.join(', ')}',
+          if (cours.isNotEmpty) '${cours.length} cours',
+          '${conv!.messages.length} messages',
+        ].join(' · '),
+        pieces: conv!.messages.lastWhere((m) => m.role == 'user', orElse: () => Msg(role: 'user')).images.length +
+            conv!.messages.lastWhere((m) => m.role == 'user', orElse: () => Msg(role: 'user')).fichiers.length,
       );
     } catch (e) {
       // On retire la question restée sans réponse pour pouvoir la renvoyer.
