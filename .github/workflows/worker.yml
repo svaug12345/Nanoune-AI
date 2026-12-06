@@ -7,7 +7,8 @@
 #   CLOUDFLARE_API_TOKEN   jeton Cloudflare (modèle « Edit Cloudflare Workers »)
 #   CLOUDFLARE_ACCOUNT_ID  identifiant du compte Cloudflare
 #   ANTHROPIC_API_KEY      clé API Claude (espace de travail Nanon-IA)
-#   CODE_ACCES             le code que Nanon tape dans l'appli
+#   CODE_ACCES             le code que Nanon tape dans l'appli (profil « nanon »)
+#   CODES                  les autres codes, en JSON : {"ton-code": "seb"} (un espace par personne)
 #   ELEVENLABS_AGENT_ID    ID de l'agent vocal (agent_…)
 #   SHEET_URL              adresse du script du journal (…/exec?cle=…)
 # Ils sont recopiés comme secrets du Worker : ils ne sont jamais dans le code.
@@ -37,11 +38,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CODE_ACCES: ${{ secrets.CODE_ACCES }}
+          CODES: ${{ secrets.CODES }}
           ELEVENLABS_AGENT_ID: ${{ secrets.ELEVENLABS_AGENT_ID }}
           SHEET_URL: ${{ secrets.SHEET_URL }}
         run: |
           manquants=""
-          for s in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ANTHROPIC_API_KEY CODE_ACCES ELEVENLABS_AGENT_ID SHEET_URL; do
+          for s in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ANTHROPIC_API_KEY CODE_ACCES CODES ELEVENLABS_AGENT_ID SHEET_URL; do
             if [ -z "${!s}" ]; then manquants="$manquants $s"; fi
           done
           if [ -n "$manquants" ]; then
@@ -59,10 +61,12 @@ jobs:
           secrets: |
             ANTHROPIC_API_KEY
             CODE_ACCES
+            CODES
             ELEVENLABS_AGENT_ID
             SHEET_URL
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CODE_ACCES: ${{ secrets.CODE_ACCES }}
+          CODES: ${{ secrets.CODES }}
           ELEVENLABS_AGENT_ID: ${{ secrets.ELEVENLABS_AGENT_ID }}
           SHEET_URL: ${{ secrets.SHEET_URL }}

@@ -5,8 +5,10 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 
 [vars]
-# Dépense maximale par jour en dollars, téléphone + web confondus (0 = aucune limite).
+# Dépense maximale par jour et par personne, en dollars, téléphone + web confondus (0 = aucune limite).
 PLAFOND_JOUR = "1.5"
+# Plafonds particuliers par profil (JSON), ex. '{"seb": 3}'. Les autres gardent PLAFOND_JOUR.
+PLAFONDS = '{}'
 
 # Le « coffre » : un Durable Object avec sa base SQLite (inclus dans l'offre gratuite).
 [[durable_objects.bindings]]
