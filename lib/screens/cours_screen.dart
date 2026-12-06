@@ -13,6 +13,7 @@ import '../services/store.dart';
 import '../widgets/media_image.dart';
 import '../widgets/photo_picker.dart';
 import 'voice_screen.dart';
+import '../widgets/colonne.dart';
 
 String emojiMatiere(String m) {
   const table = {
@@ -120,7 +121,7 @@ class _CoursScreenState extends State<CoursScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('📚 Mes cours', style: TextStyle(fontWeight: FontWeight.w700))),
-      body: ListView(
+      body: Colonne(child: ListView(
         padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.of(context).viewPadding.bottom),
         children: [
           Card(
@@ -184,7 +185,7 @@ class _CoursScreenState extends State<CoursScreen> {
               },
             ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -272,7 +273,7 @@ class CoursDetail extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
+      body: Colonne(child: ListView(
         padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.of(context).viewPadding.bottom),
         children: [
           Card(
@@ -322,7 +323,7 @@ class CoursDetail extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

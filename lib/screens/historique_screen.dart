@@ -8,6 +8,7 @@ import '../services/store.dart';
 import '../services/synchro.dart';
 import '../widgets/messages.dart';
 import 'cours_screen.dart';
+import '../widgets/colonne.dart';
 
 class HistoriqueScreen extends StatefulWidget {
   const HistoriqueScreen({super.key});
@@ -42,7 +43,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('🕘 Historique', style: TextStyle(fontWeight: FontWeight.w700))),
-      body: convs.isEmpty
+      body: Colonne(child: convs.isEmpty
           ? Center(child: Text('Pas encore de conversation.', style: TextStyle(color: context.sv.inkMuted)))
           : ListView(
               padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.of(context).viewPadding.bottom),
@@ -80,7 +81,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                     ),
                   ),
               ],
-            ),
+            )),
     );
   }
 }
@@ -93,11 +94,11 @@ class TranscriptScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(conv.titre)),
-        body: ListView(
+        body: Colonne(child: ListView(
           padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.of(context).viewPadding.bottom),
           children: [
             for (final m in conv.messages) m.role == 'user' ? MessageUser(text: m.text) : MessageIA(text: m.text),
           ],
-        ),
+        )),
       );
 }

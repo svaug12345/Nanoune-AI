@@ -7,6 +7,7 @@ import '../services/programme.dart';
 import '../services/settings.dart';
 import '../theme/sv_theme.dart';
 import 'voice_screen.dart';
+import '../widgets/colonne.dart';
 
 class Langue {
   final String code, drapeau, nom, adjectif; // adjectif : « l'anglais »
@@ -136,7 +137,7 @@ class _LanguesScreenState extends State<LanguesScreen> {
     const titre = TextStyle(fontWeight: FontWeight.w700, fontSize: 16);
     return Scaffold(
       appBar: AppBar(title: const Text('Langues')),
-      body: ListView(
+      body: Colonne(child: ListView(
         padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + MediaQuery.of(context).viewPadding.bottom),
         children: [
           const Text('Quelle langue ?', style: titre),
@@ -198,7 +199,7 @@ class _LanguesScreenState extends State<LanguesScreen> {
               ),
             ),
         ],
-      ),
+      )),
     );
   }
 }

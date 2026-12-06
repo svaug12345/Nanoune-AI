@@ -8,6 +8,7 @@ import '../theme/sv_theme.dart';
 import '../widgets/fichier_carte.dart';
 import '../widgets/photo_picker.dart';
 import 'cours_screen.dart' show dateFr;
+import '../widgets/colonne.dart';
 
 /// Les projets, comme dans l'appli Claude.
 ///
@@ -154,7 +155,7 @@ class _ProjetsScreenState extends State<ProjetsScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Nouveau projet'),
       ),
-      body: projets.isEmpty
+      body: Colonne(child: projets.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),
@@ -190,7 +191,7 @@ class _ProjetsScreenState extends State<ProjetsScreen> {
                     ),
                   ),
               ],
-            ),
+            )),
     );
   }
 }
@@ -346,7 +347,7 @@ class _ProjetScreenState extends State<ProjetScreen> {
           ),
         ],
       ),
-      body: ListView(
+      body: Colonne(child: ListView(
         padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.of(context).viewPadding.bottom),
         children: [
           if (p.description.isNotEmpty)
@@ -453,7 +454,7 @@ class _ProjetScreenState extends State<ProjetScreen> {
                   },
                 ),
               ),
-        ]),
+        ])),
     );
   }
 }
