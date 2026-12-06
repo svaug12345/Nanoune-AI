@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'screens/chat_screen.dart';
 import 'screens/settings_screen.dart';
+import 'services/plateforme/outils.dart';
 import 'services/programme.dart';
 import 'services/serveur.dart';
 import 'services/settings.dart';
@@ -24,6 +25,9 @@ Future<void> main() async {
   await demarrerServeur();
   SheetLogger.flush();
   runApp(const NanounApp());
+  // Web : on retire le message « Chargement… » de la page dès que l'appli s'affiche
+  // (y compris sur la page de connexion).
+  retirerChargement();
 }
 
 /// Avec un code d'accès : récupère l'ID de l'agent vocal (s'il n'est pas déjà réglé)

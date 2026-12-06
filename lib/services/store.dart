@@ -8,7 +8,12 @@ import 'synchro.dart';
 
 String newId() {
   final now = DateTime.now();
-  final r = Random().nextInt(1 << 32).toRadixString(16).padLeft(8, '0');
+  // 8 chiffres hexadécimaux au hasard, tirés en deux fois 4.
+  // ⚠️ Ne pas écrire Random().nextInt(1 << 32) : sur le web, le calcul se fait en
+  // JavaScript sur 32 bits, « 1 << 32 » y vaut 0 et nextInt(0) plante. C'est ce qui
+  // empêchait le premier message d'une nouvelle conversation de partir (v1.7.3).
+  final hasard = Random();
+  final r = [for (var i = 0; i < 2; i++) hasard.nextInt(0x10000).toRadixString(16).padLeft(4, '0')].join();
   return '${now.toIso8601String().substring(0, 10)}_$r';
 }
 
