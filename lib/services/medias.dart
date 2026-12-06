@@ -33,6 +33,12 @@ class Medias {
     _tailleCache += o.length;
   }
 
+  /// Oublie les images gardées en mémoire (changement de compte).
+  static void viderCache() {
+    _cache.clear();
+    _tailleCache = 0;
+  }
+
   /// Enregistre un nouveau média et renvoie sa référence. L'envoi au serveur se fait en arrière-plan.
   static Future<String> ajouter(Uint8List octets, {String mime = 'application/octet-stream'}) async {
     final id = '${DateTime.now().microsecondsSinceEpoch}${octets.length % 997}';

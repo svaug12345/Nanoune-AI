@@ -53,14 +53,15 @@ class Synchro extends ChangeNotifier {
   }
 
   Future<void> _sauverEtat() => stockage.ecrireTexte(
-      _fichierEtat,
-      jsonEncode({
-        'rev': _rev,
-        'aEnvoyer': _aEnvoyer.toList(),
-        'aSupprimer': _aSupprimer.toList(),
-        'medias': _medias,
-        'initialise': _initialise,
-      }));
+    _fichierEtat,
+    jsonEncode({
+      'rev': _rev,
+      'aEnvoyer': _aEnvoyer.toList(),
+      'aSupprimer': _aSupprimer.toList(),
+      'medias': _medias,
+      'initialise': _initialise,
+    }),
+  );
 
   /// Lance une synchro au démarrage puis toutes les 2 minutes.
   Future<void> demarrer() async {
@@ -101,6 +102,30 @@ class Synchro extends ChangeNotifier {
   void _envoyerBientot() {
     _delai?.cancel();
     _delai = Timer(const Duration(seconds: 2), () => synchroniser());
+  }
+
+  /// Changement de code d'accès (donc de personne) : on retire de CET appareil les
+  /// conversations, projets, cours et médias de l'ancien compte (ils restent sur le
+  /// serveur), puis on repart de zéro pour télécharger ceux du nouveau compte.
+  Future<void> changerDeCompte() async {
+    await _enCours; // laisse finir une synchro en cours
+    _delai?.cancel();
+    for (final dossier in [...genres, 'medias']) {
+      for (final nom in await stockage.lister(dossier)) {
+        await stockage.supprimer('$dossier/$nom');
+      }
+    }
+    Medias.viderCache();
+    _rev = 0;
+    _aEnvoyer.clear();
+    _aSupprimer.clear();
+    _medias.clear();
+    _initialise = true; // rien à proposer au serveur : l'appareil est vide
+    _charge = true;
+    erreur = null;
+    derniere = null;
+    await _sauverEtat();
+    notifyListeners();
   }
 
   /// Envoie ce qui a changé ici, puis récupère ce qui a changé ailleurs.

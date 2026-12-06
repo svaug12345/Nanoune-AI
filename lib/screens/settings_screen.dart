@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../theme/sv_theme.dart';
 
 import '../main.dart';
+import '../services/chat_controller.dart';
 import '../services/conso.dart';
 import '../services/mise_a_jour.dart';
 import '../services/serveur.dart';
@@ -99,8 +100,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     // Nouveau code : on vérifie auprès du serveur avant d'enregistrer.
     final ancienCode = s.code;
-    if (code.text.trim().isNotEmpty && code.text.trim() != ancienCode) {
-      s.code = code.text.trim();
+    final nouveauCode = code.text.trim();
+    // Passage d'un compte à un autre (ex. le code de Nanon remplacé par celui de papa).
+    final changeDeCompte = ancienCode.isNotEmpty && nouveauCode != ancienCode;
+    if (changeDeCompte) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Changer de compte ?'),
+          content: const Text(
+            'Les conversations, projets et cours de l\'ancien code seront retirés de cet appareil. '
+            'Ils restent sur le serveur : il suffira de remettre l\'ancien code pour les retrouver.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Changer')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      // Dernier envoi avec l'ancien code, pour ne rien perdre de ce qui n'était pas encore parti.
+      await Synchro.instance.synchroniser();
+    }
+    if (nouveauCode.isNotEmpty && nouveauCode != ancienCode) {
+      s.code = nouveauCode;
       try {
         await Serveur.config();
       } catch (e) {
@@ -123,6 +146,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       profil: profil.text,
       plafondJour: double.tryParse(plafond.text.replaceAll(',', '.').trim()),
     );
+    if (changeDeCompte) {
+      await Synchro.instance.changerDeCompte();
+      ChatController.instance.nouvelle(); // ferme la conversation de l'ancien compte
+    }
     // Code (nouveau ou non) : récupère l'agent vocal et lance la synchronisation.
     await demarrerServeur();
     SheetLogger.flush();
