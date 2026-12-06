@@ -9,11 +9,17 @@
  *    (photos, PDF…) dans un Durable Object « Coffre » qui a sa propre base SQLite.
  * 3. Relais du journal vers la Google Sheet (l'adresse du script reste secrète).
  *
- * Sécurité : chaque requête doit porter l'en-tête « X-Code » égal au secret CODE_ACCES.
+ * Sécurité : chaque requête porte l'en-tête « X-Code ». Chaque code mène à un profil
+ * (une personne), qui a son propre coffre (ses conversations, projets, fichiers) et
+ * son propre plafond de dépense :
+ *   - CODE_ACCES  → profil « nanon » (le code d'origine, ses données ne bougent pas) ;
+ *   - CODES       → codes supplémentaires, en JSON : {"code-de-papa": "seb", "code-de-gaby": "gaby"}.
  *
  * Secrets (posés par le robot GitHub, voir .github/workflows/worker.yml) :
- *   ANTHROPIC_API_KEY, CODE_ACCES, ELEVENLABS_AGENT_ID, SHEET_URL
- * Variable (wrangler.toml) : PLAFOND_JOUR (dollars par jour, 0 = aucun)
+ *   ANTHROPIC_API_KEY, CODE_ACCES, CODES, ELEVENLABS_AGENT_ID, SHEET_URL
+ * Variables (wrangler.toml) :
+ *   PLAFOND_JOUR  plafond par défaut, en dollars par jour et par personne (0 = aucun)
+ *   PLAFONDS      plafonds particuliers en JSON, ex. {"seb": 3}
  */
 
 // Tarifs en dollars par million de jetons [entrée, sortie]. Le cache : écriture 5 min 1,25×,
@@ -64,21 +70,22 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '/ping') return json({ ok: true, service: 'Nanoune AI' });
 
-    // Code d'accès : comparaison simple (le code n'est connu que de Nanon et de son papa).
-    if (!env.CODE_ACCES || request.headers.get('x-code') !== env.CODE_ACCES) {
-      return json({ erreur: 'Code d\'accès incorrect.' }, 401);
-    }
+    // Code d'accès → profil de la personne (null si le code est inconnu).
+    const profil = profilDuCode(request.headers.get('x-code'), env);
+    if (!profil) return json({ erreur: 'Code d\'accès incorrect.' }, 401);
 
-    // Un seul « coffre » pour toute la famille (une seule utilisatrice) : nom fixe.
-    const coffre = env.COFFRE.get(env.COFFRE.idFromName('nanon'));
+    // Un « coffre » par personne : le nom du profil désigne toujours le même coffre.
+    const coffre = env.COFFRE.get(env.COFFRE.idFromName(profil));
+    const plafond = plafondDe(profil, env);
 
-    if (url.pathname === '/claude' && request.method === 'POST') return relaisClaude(request, env, ctx, coffre);
+    if (url.pathname === '/claude' && request.method === 'POST') return relaisClaude(request, env, ctx, coffre, plafond);
     if (url.pathname === '/log' && request.method === 'POST') return relaisJournal(request, env);
     if (url.pathname === '/config') {
       const etat = await (await coffre.fetch('https://coffre/conso')).json();
       return json({
+        profil,
         agentId: env.ELEVENLABS_AGENT_ID || '',
-        plafond: Number(env.PLAFOND_JOUR || 0),
+        plafond,
         depenseJour: etat.cout || 0,
       });
     }
@@ -90,9 +97,30 @@ export default {
   },
 };
 
+/** Profil associé à un code d'accès, ou null. */
+function profilDuCode(code, env) {
+  if (!code) return null;
+  if (env.CODE_ACCES && code === env.CODE_ACCES) return 'nanon';
+  try {
+    const codes = JSON.parse(env.CODES || '{}');
+    const p = codes[code];
+    // Nom de profil simple (lettres, chiffres, tirets) : il sert à nommer le coffre.
+    if (typeof p === 'string' && /^[a-z0-9-]{1,30}$/.test(p)) return p;
+  } catch (_) { /* CODES mal formé : seuls les codes valides passent */ }
+  return null;
+}
+
+/** Plafond de dépense par jour d'un profil (dollars, 0 = aucun). */
+function plafondDe(profil, env) {
+  try {
+    const p = JSON.parse(env.PLAFONDS || '{}');
+    if (p[profil] !== undefined) return Number(p[profil]) || 0;
+  } catch (_) {}
+  return Number(env.PLAFOND_JOUR || 0);
+}
+
 /** Envoie la requête à l'API Claude avec la clé du serveur, et compte ce qu'elle coûte. */
-async function relaisClaude(request, env, ctx, coffre) {
-  const plafond = Number(env.PLAFOND_JOUR || 0);
+async function relaisClaude(request, env, ctx, coffre, plafond) {
   const etat = await (await coffre.fetch('https://coffre/conso')).json();
   if (plafond > 0 && etat.cout >= plafond) {
     return json({
