@@ -9,13 +9,8 @@ URL = sys.argv[1]
 
 async def etat(page, titre):
     print(f'\n===== {titre} =====', flush=True)
-    snap = await page.accessibility.snapshot()
-    def parcourir(n, p=0):
-        if not n: return
-        nom = (n.get('name') or '').replace('\n', ' ')[:90]
-        if nom: print('  ' * p + f"{n.get('role')}: {nom}")
-        for c in n.get('children', []) or []: parcourir(c, p + 1)
-    parcourir(snap)
+    # Instantané de l'arbre d'accessibilité (rôles + noms), en texte.
+    print(await page.locator('body').aria_snapshot(), flush=True)
 
 async def main():
     async with async_playwright() as pw:
