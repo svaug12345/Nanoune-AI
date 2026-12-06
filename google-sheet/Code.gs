@@ -53,6 +53,16 @@ function doPost(e) {
   return ContentService.createTextOutput('ok');
 }
 
+/**
+ * À lancer une fois à la main (menu en haut : « installer », puis ▶ Exécuter) :
+ * crée les onglets Journal et Synthèse. Les fonctions qui finissent par _ n'apparaissent
+ * pas dans ce menu, d'où cette petite fonction.
+ */
+function installer() {
+  feuille_();
+  synthese_();
+}
+
 /** L'onglet « Journal » : créé s'il n'existe pas, en-têtes complétés sinon. */
 function feuille_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
