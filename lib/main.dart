@@ -36,6 +36,8 @@ Future<void> demarrerServeur() async {
     final c = await Serveur.config();
     final agent = (c['agentId'] ?? '').toString();
     if (Settings.instance.agentId.isEmpty && agent.isNotEmpty) Settings.instance.agentId = agent;
+    // Le prénom affiché (« Bonsoir, Seb ») vient du compte : pas besoin de le demander.
+    await Settings.instance.definirPrenomDuCompte((c['profil'] ?? '').toString());
   } catch (_) {} // hors ligne : on continue avec ce qu'on a
   final synchro = Synchro.instance.demarrer();
   if (kIsWeb) await synchro.timeout(const Duration(seconds: 30), onTimeout: () {});
@@ -52,7 +54,10 @@ class NanounApp extends StatelessWidget {
       navigatorKey: navKey,
       // Thème sombre SV : sarcelle sur fond presque noir, pour l'ambiance Matrix.
       theme: buildSvTheme(Brightness.dark),
-      home: Splash(next: () => Settings.instance.isReady ? const HomeShell() : const SettingsScreen(firstLaunch: true)),
+      // Sur le web, pas d'écran d'intro animé : la page s'ouvre directement (plus rapide).
+      home: kIsWeb
+          ? (Settings.instance.isReady ? const HomeShell() : const SettingsScreen(firstLaunch: true))
+          : Splash(next: () => Settings.instance.isReady ? const HomeShell() : const SettingsScreen(firstLaunch: true)),
     );
   }
 }

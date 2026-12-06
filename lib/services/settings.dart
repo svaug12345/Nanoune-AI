@@ -34,6 +34,16 @@ class Settings extends ChangeNotifier {
 
   bool get isReady => code.isNotEmpty || claudeKey.isNotEmpty;
 
+  /// Prénom donné par le compte (code d'accès) : « nanon » → « Nanon », « seb » → « Seb ».
+  Future<void> definirPrenomDuCompte(String profil) async {
+    if (profil.isEmpty) return;
+    final p = profil[0].toUpperCase() + profil.substring(1);
+    if (p == prenom) return;
+    prenom = p;
+    await (await SharedPreferences.getInstance()).setString('prenom', prenom);
+    notifyListeners();
+  }
+
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     claudeKey = await _secure.read(key: 'claudeKey') ?? '';

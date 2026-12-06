@@ -40,7 +40,8 @@ class MessageUser extends StatelessWidget {
                 ),
               ),
             for (final f in fichiers) FichierCarte(fichier: f, largeur: 220),
-            if (text.isNotEmpty) SelectableText(text, style: TextStyle(color: sv.ink, fontSize: 16, height: 1.4)),
+            // Texte simple : la sélection / copie est gérée par la SelectionArea de la conversation.
+            if (text.isNotEmpty) Text(text, style: TextStyle(color: sv.ink, fontSize: 16, height: 1.4)),
           ],
         ),
       ),

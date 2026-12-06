@@ -3,6 +3,12 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.7.2
+- 💻 Sur ordinateur : menu toujours visible à gauche et discussion centrée, comme Claude.
+- 📋 Copier le texte des réponses (sélection + Ctrl+C) et coller une capture d'écran avec Ctrl+V.
+- 🔑 Page de connexion plus simple : juste ton code, ton prénom vient de ton compte.
+- ⚡ Ouverture plus rapide sur le web.
+
 ## 1.7.1
 - 🔑 Changer de code d'accès : l'appli passe proprement d'un compte à l'autre (chacun retrouve ses conversations).
 
