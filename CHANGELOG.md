@@ -3,6 +3,11 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.7.0
+- 🌐 Nanoune AI existe aussi en version web : tu retrouves tes conversations, tes projets et tes cours sur l'ordinateur comme sur le téléphone.
+- 🔄 Tout est synchronisé automatiquement entre tes appareils.
+- 🔑 Un code d'accès suffit pour te connecter.
+
 ## 1.6.0
 - Nouvelle zone de saisie, comme dans Claude : ➕ pour ajouter, 🎙️ pour parler, ↑ pour envoyer.
 - ➕ Fichiers : tu peux envoyer un PDF, un texte ou une image (cours, sujet, énoncé…).

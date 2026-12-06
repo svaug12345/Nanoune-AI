@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:http/http.dart' as http;
 
 import 'conso.dart';
 import 'fichiers.dart';
+import 'medias.dart';
+import 'plateforme/client.dart';
+import 'serveur.dart';
 import 'settings.dart';
 import 'store.dart';
 
@@ -32,21 +33,37 @@ class Claude {
   // Filet de sécurité : si le modèle refuse une demande, l'API relance sur un autre modèle.
   static const _beta = 'server-side-fallback-2026-07-01';
 
+  /// Avec un code d'accès, on passe par le serveur (qui ajoute la clé API) ;
+  /// sinon, appel direct avec la clé saisie dans les réglages (ancien mode).
+  static Uri get _adresse => Serveur.actif ? Serveur.urlClaude : Uri.parse(_url);
+
   static Map<String, String> _headers() => {
         'content-type': 'application/json',
-        'x-api-key': Settings.instance.claudeKey,
+        if (Serveur.actif) ...Serveur.entetesClaude else 'x-api-key': Settings.instance.claudeKey,
         'anthropic-version': '2026-10-21',
         'anthropic-beta': _beta,
       };
 
+  /// Le plafond est vérifié par le serveur quand on passe par lui (commun téléphone + web).
+  static Future<void> _verifierPlafond() async {
+    if (Serveur.actif) return;
+    final stop = await Conso.bloque();
+    if (stop != null) throw ClaudeException(stop);
+  }
+
   static String _errorMessage(int status, String body) {
     String detail = '';
     try {
-      detail = (jsonDecode(body)['error']?['message'] ?? '').toString();
+      final j = jsonDecode(body);
+      // Message du serveur (plafond atteint, code faux…) ou de l'API Claude.
+      if (j['erreur'] != null) return j['erreur'].toString();
+      detail = (j['error']?['message'] ?? '').toString();
     } catch (_) {}
     switch (status) {
       case 401:
-        return 'Clé API Claude invalide. Vérifie-la dans les réglages ⚙️.';
+        return Serveur.actif
+            ? 'Code d\'accès incorrect. Vérifie-le dans les réglages ⚙️.'
+            : 'Clé API Claude invalide. Vérifie-la dans les réglages ⚙️.';
       case 402:
       case 403:
         return 'Accès refusé par Claude (crédit épuisé ?). $detail';
@@ -66,11 +83,11 @@ class Claude {
     if (m.role == 'system') return {'role': 'system', 'content': m.text};
     final blocks = <Map<String, dynamic>>[];
     for (final p in m.images) {
-      final f = File(p);
-      if (!await f.exists()) continue;
+      final o = await Medias.lire(p); // photo du téléphone, ou téléchargée depuis le serveur
+      if (o == null) continue;
       blocks.add({
         'type': 'image',
-        'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(await f.readAsBytes())},
+        'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(o)},
       });
     }
     // Fichiers joints (PDF, textes, images) : avant le texte, comme le conseille la doc de Claude.
@@ -93,9 +110,8 @@ class Claude {
     List<Fichier> joints = const [],
     String jointsTitre = '',
   }) async {
-    // Plafond de dépense du jour (voir conso.dart) : on n'appelle pas l'API s'il est atteint.
-    final stop = await Conso.bloque();
-    if (stop != null) throw ClaudeException(stop);
+    // Plafond de dépense du jour : on n'appelle pas l'API s'il est atteint.
+    await _verifierPlafond();
 
     final apiMessages = <Map<String, dynamic>>[];
     for (final m in messages) {
@@ -131,9 +147,9 @@ class Claude {
       'messages': apiMessages,
     };
 
-    final client = http.Client();
+    final client = creerClient(); // sur le web : client « fetch » qui reçoit le texte au fil de l'eau
     try {
-      final req = http.Request('POST', Uri.parse(_url))
+      final req = http.Request('POST', _adresse)
         ..headers.addAll(_headers())
         ..body = jsonEncode(body);
       final res = await client.send(req).timeout(const Duration(seconds: 60));
@@ -192,8 +208,8 @@ class Claude {
       final content = [for (final k in keys) blocks[k]!];
       await Conso.ajouter(usage);
       return ClaudeReply(content, text.toString(), stopReason, usage, model);
-    } on SocketException {
-      throw ClaudeException('Pas de connexion internet.');
+    } on http.ClientException {
+      throw ClaudeException('Pas de connexion internet (ou serveur injoignable).');
     } on TimeoutException {
       throw ClaudeException('Claude met trop de temps à répondre, réessaie.');
     } finally {
@@ -218,13 +234,14 @@ class Claude {
 
   /// Lit les photos d'un cours et renvoie {titre, matiere, transcription, resume}.
   static Future<Map<String, dynamic>> analyseCours(List<String> photos, String precision) async {
-    final stop = await Conso.bloque();
-    if (stop != null) throw ClaudeException(stop);
+    await _verifierPlafond();
     final content = <Map<String, dynamic>>[];
     for (final p in photos) {
+      final o = await Medias.lire(p);
+      if (o == null) continue;
       content.add({
         'type': 'image',
-        'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(await File(p).readAsBytes())},
+        'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(o)},
       });
     }
     final prenom = Settings.instance.prenom;
@@ -236,9 +253,10 @@ class Claude {
     });
 
     final http.Response res;
+    final client = creerClient();
     try {
-      res = await http
-          .post(Uri.parse(_url),
+      res = await client
+          .post(_adresse,
               headers: _headers(),
               body: jsonEncode({
                 'model': Settings.instance.model,
@@ -253,10 +271,12 @@ class Claude {
                 ],
               }))
           .timeout(const Duration(minutes: 5));
-    } on SocketException {
-      throw ClaudeException('Pas de connexion internet.');
+    } on http.ClientException {
+      throw ClaudeException('Pas de connexion internet (ou serveur injoignable).');
     } on TimeoutException {
       throw ClaudeException('L\'analyse a pris trop de temps, réessaie avec moins de photos.');
+    } finally {
+      client.close();
     }
     final bodyText = utf8.decode(res.bodyBytes);
     if (res.statusCode != 200) throw ClaudeException(_errorMessage(res.statusCode, bodyText));

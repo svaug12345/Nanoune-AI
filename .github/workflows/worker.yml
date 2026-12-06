@@ -1,0 +1,68 @@
+# Robot de déploiement du serveur de Nanoune AI (Cloudflare Worker, dossier worker/).
+#
+# Se lance tout seul quand worker/ change sur main, ou à la main :
+# Actions > « Serveur Nanoune AI » > Run workflow.
+#
+# Secrets GitHub nécessaires (Settings > Secrets and variables > Actions) :
+#   CLOUDFLARE_API_TOKEN   jeton Cloudflare (modèle « Edit Cloudflare Workers »)
+#   CLOUDFLARE_ACCOUNT_ID  identifiant du compte Cloudflare
+#   ANTHROPIC_API_KEY      clé API Claude (espace de travail Nanon-IA)
+#   CODE_ACCES             le code que Nanon tape dans l'appli
+#   ELEVENLABS_AGENT_ID    ID de l'agent vocal (agent_…)
+#   SHEET_URL              adresse du script du journal (…/exec?cle=…)
+# Ils sont recopiés comme secrets du Worker : ils ne sont jamais dans le code.
+
+name: Serveur Nanoune AI
+
+on:
+  push:
+    branches: [main]
+    paths: ['worker/**']
+  workflow_dispatch:
+
+concurrency:
+  group: worker
+  cancel-in-progress: false
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier les secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CODE_ACCES: ${{ secrets.CODE_ACCES }}
+          ELEVENLABS_AGENT_ID: ${{ secrets.ELEVENLABS_AGENT_ID }}
+          SHEET_URL: ${{ secrets.SHEET_URL }}
+        run: |
+          manquants=""
+          for s in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ANTHROPIC_API_KEY CODE_ACCES ELEVENLABS_AGENT_ID SHEET_URL; do
+            if [ -z "${!s}" ]; then manquants="$manquants $s"; fi
+          done
+          if [ -n "$manquants" ]; then
+            echo "::error::Secrets manquants ou mal nommés :$manquants"
+            exit 1
+          fi
+
+      - name: Déployer sur Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          # Recopiés depuis les variables d'environnement ci-dessous vers les secrets du Worker.
+          secrets: |
+            ANTHROPIC_API_KEY
+            CODE_ACCES
+            ELEVENLABS_AGENT_ID
+            SHEET_URL
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CODE_ACCES: ${{ secrets.CODE_ACCES }}
+          ELEVENLABS_AGENT_ID: ${{ secrets.ELEVENLABS_AGENT_ID }}
+          SHEET_URL: ${{ secrets.SHEET_URL }}

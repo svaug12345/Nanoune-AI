@@ -9,6 +9,7 @@ import '../screens/historique_screen.dart';
 import '../screens/reviser_screen.dart';
 import '../screens/settings_screen.dart';
 import '../services/chat_controller.dart';
+import '../services/synchro.dart';
 import '../services/settings.dart';
 import '../services/store.dart';
 import '../theme/sv_theme.dart';
@@ -66,7 +67,10 @@ class AppDrawer extends StatelessWidget {
             child: Text('Récents', style: Theme.of(context).textTheme.bodySmall),
           ),
           Expanded(
-            child: FutureBuilder<List<Conversation>>(
+            // Se reconstruit quand la synchro apporte des nouveautés.
+            child: ListenableBuilder(
+              listenable: Synchro.instance,
+              builder: (context, _) => FutureBuilder<List<Conversation>>(
               future: Store.listConversations(),
               builder: (context, snap) {
                 final convs = snap.data ?? [];
@@ -107,6 +111,7 @@ class AppDrawer extends StatelessWidget {
                   ),
                 ]);
               },
+            ),
             ),
           ),
           Divider(color: sv.line),

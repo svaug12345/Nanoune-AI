@@ -1,13 +1,16 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../services/medias.dart';
+import 'media_image.dart';
+
 final _picker = ImagePicker();
 
-/// Demande « Appareil photo » ou « Galerie » et renvoie les chemins des photos
-/// (réduites à 2000 px, JPEG 85 %, pour rester lisibles sans être trop lourdes).
+/// Demande « Appareil photo » ou « Galerie » et renvoie les références des photos
+/// (« m:… », voir medias.dart), réduites à 2000 px en JPEG 85 % pour rester lisibles
+/// sans être trop lourdes.
 Future<List<String>> pickPhotos(BuildContext context) async {
   final source = await showModalBottomSheet<String>(
     context: context,
@@ -33,9 +36,10 @@ Future<List<String>> pickPhotos(BuildContext context) async {
 /// Ouvre directement l'appareil photo (menu « + » de la conversation).
 Future<List<String>> prendrePhoto(BuildContext context) async {
   try {
-    if (!(await Permission.camera.request()).isGranted) return [];
+    // Sur le web, c'est le navigateur qui demande l'autorisation.
+    if (!kIsWeb && !(await Permission.camera.request()).isGranted) return [];
     final x = await _picker.pickImage(source: ImageSource.camera, maxWidth: 2000, maxHeight: 2000, imageQuality: 85);
-    return x == null ? [] : [x.path];
+    return x == null ? [] : [await _garder(x)];
   } catch (e) {
     _erreur(context, e);
     return [];
@@ -46,12 +50,16 @@ Future<List<String>> prendrePhoto(BuildContext context) async {
 Future<List<String>> choisirPhotos(BuildContext context) async {
   try {
     final xs = await _picker.pickMultiImage(maxWidth: 2000, maxHeight: 2000, imageQuality: 85);
-    return xs.map((x) => x.path).toList();
+    return [for (final x in xs) await _garder(x)];
   } catch (e) {
     _erreur(context, e);
     return [];
   }
 }
+
+/// Enregistre la photo comme média (téléphone + serveur) et renvoie sa référence.
+/// readAsBytes marche aussi sur le web, où il n'y a pas de vrai chemin de fichier.
+Future<String> _garder(XFile x) async => Medias.ajouter(await x.readAsBytes(), mime: 'image/jpeg');
 
 void _erreur(BuildContext context, Object e) {
   if (context.mounted) {
@@ -70,7 +78,7 @@ class PhotoThumb extends StatelessWidget {
         child: Stack(clipBehavior: Clip.none, children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: Image.file(File(path), width: 64, height: 64, fit: BoxFit.cover),
+            child: MediaImage(path, width: 64, height: 64),
           ),
           if (onRemove != null)
             Positioned(

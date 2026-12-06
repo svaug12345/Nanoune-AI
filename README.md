@@ -16,6 +16,18 @@ Le **[+]** ouvre : Appareil photo, Photos, Fichiers (PDF, textes, images), Proje
 | 🧠 **Réviser** | Choisir des cours, puis : interrogation orale, explication, fiche, quiz, flashcards ou pièges fréquents. |
 | 🎓 **Brevet** | Épreuves écrites (sujet blanc noté, exercice type, questions flash, méthode, interro orale) et **simulation de l'oral** avec un jury vocal, qui finit par un retour et une note estimée sur 20. |
 
+## Version web et synchronisation (1.7.0)
+
+- **Version web** : https://baiji.fr/Nanoune-AI/ (publiée par le robot `.github/workflows/web.yml` sur GitHub Pages). Nanon tape son **code d'accès** une fois par appareil.
+- **Serveur** (`worker/`, Cloudflare Worker + Durable Object SQLite, déployé par `.github/workflows/worker.yml`) :
+  - garde la clé Claude (jamais dans l'appli ni dans la page web) ;
+  - stocke conversations, projets, cours, photos et fichiers, pour les retrouver sur tous les appareils ;
+  - applique le **plafond de dépense par jour**, commun au téléphone et au web (`PLAFOND_JOUR` dans `worker/wrangler.toml`) ;
+  - relaie le journal vers la Google Sheet.
+- **Synchronisation** (`lib/services/synchro.dart`) : chaque modification est envoyée au serveur ; au démarrage, à l'ouverture du menu et toutes les 2 minutes, l'appli récupère ce qui a changé ailleurs. Sans réseau, tout reste en file d'attente.
+- Sans code d'accès, l'appli Android fonctionne comme avant (clé Claude saisie dans ⚙️, données sur le téléphone seulement).
+- Secrets GitHub du serveur : `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY`, `CODE_ACCES`, `ELEVENLABS_AGENT_ID`, `SHEET_URL`.
+
 ## Le programme en mémoire
 
 `assets/programme/` contient le programme officiel de 3e et les règles du brevet 2027 (écrits et oral), rédigés à partir des textes officiels en décembre 2026. Les points incertains y sont marqués « à vérifier ».
@@ -82,6 +94,10 @@ lib/
   services/prompts.dart      consignes du prof et façons de réviser
   services/sheet_logger.dart envoi des logs vers la Google Sheet
   services/store.dart        cours, conversations, projets et fichiers stockés sur le téléphone
+  services/serveur.dart      appels au serveur (worker/)
+  services/synchro.dart      synchronisation téléphone / web
+  services/medias.dart       photos et fichiers (références « m:… »)
+  services/plateforme/       stockage et client HTTP (téléphone ou navigateur)
   services/conso.dart        coût estimé de chaque appel, plafond de dépense par jour
   services/fichiers.dart     choix de fichiers (canal Android) et envoi à Claude (PDF, texte, image)
   screens/projets_screen.dart projets : instructions, fichiers, conversations
