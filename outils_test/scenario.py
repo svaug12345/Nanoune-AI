@@ -17,7 +17,7 @@ async def main():
         nav = await pw.chromium.launch()
         page = await nav.new_page(viewport={'width': 1600, 'height': 900})
         page.on('console', lambda m: print('CONSOLE', m.type, m.text[:500], flush=True))
-        page.on('pageerror', lambda e: print('ERREUR PAGE', e, flush=True))
+        page.on('pageerror', lambda e: print('ERREUR PAGE', e.message, '\n', (e.stack or '')[:3000], flush=True))
         await page.goto(URL)
         await page.wait_for_timeout(6000)
         # Active l'arbre d'accessibilité de Flutter (sinon tout est dessiné dans un canvas).

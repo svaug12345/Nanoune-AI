@@ -20,7 +20,7 @@ jobs:
       - name: Compiler (serveur = worker local)
         run: |
           flutter pub get
-          flutter build web --release --base-href / --dart-define=SERVEUR=http://127.0.0.1:8787
+          flutter build web --profile --base-href / --dart-define=SERVEUR=http://127.0.0.1:8787
       - name: Lancer faux Claude, worker local et la page
         run: |
           python3 outils_test/faux_claude.py > /tmp/faux.log 2>&1 &
