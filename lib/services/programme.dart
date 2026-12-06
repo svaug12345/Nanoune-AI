@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 
 /// Le programme officiel de 3e et le format du brevet, embarqués dans l'appli
-/// (dossier assets/programme). Ils sont donnés à Claude en « mémoire »
-/// dans chaque conversation.
+/// (dossier assets/programme). Ils ne sont PLUS envoyés dans chaque conversation
+/// (trop coûteux) : seulement là où ils servent (épreuves du brevet, oral, mode vocal).
 class Programme {
   static const fichiers = {
     'brevet': 'Le brevet (DNB) : modalités et épreuves',
@@ -28,9 +28,9 @@ class Programme {
 
   static String get(String f) => _textes[f] ?? '';
 
-  /// Tout le programme, balisé par fichier.
-  static String get tout => [
-        for (final e in fichiers.entries)
-          if (get(e.key).isNotEmpty) '<document titre="${e.value}">\n${get(e.key)}\n</document>'
+  /// Les documents demandés, balisés par fichier (chaîne vide si aucun).
+  static String documents(List<String> cles) => [
+        for (final k in cles)
+          if (get(k).isNotEmpty) '<document titre="${fichiers[k] ?? k}">\n${get(k)}\n</document>'
       ].join('\n\n');
 }

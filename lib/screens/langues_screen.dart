@@ -34,7 +34,7 @@ final dosages = [
           '(mots, expressions, petites phrases qu\'elle répète ou qu\'elle construit).'),
   Dosage('Moitié-moitié', 'Les explications en français, l\'échange en ${'langue'}',
       (l) => 'Mélange : la conversation et les exercices en ${l.nom.toLowerCase()}, les explications et les corrections en français.'),
-  Dosage('Tout dans la langue', 'Immersion, le français seulement si elle est perdue',
+  Dosage('Tout dans la langue', 'Immersion, le français seulement si tu es perdue',
       (l) => 'Immersion : parle uniquement en ${l.nom.toLowerCase()}, simplement. Ne repasse en français que si elle le demande '
           'ou si elle est vraiment perdue.',
       immersion: true),
@@ -49,7 +49,7 @@ class _Activite {
 }
 
 final _activites = [
-  _Activite(Icons.forum_outlined, 'Conversation libre', 'On parle de ce qu\'elle veut',
+  _Activite(Icons.forum_outlined, 'Conversation libre', 'On parle de ce que tu veux',
       (l) => 'Conversation libre en ${l.nom.toLowerCase()} : demande-lui de quoi elle a envie de parler (sa journée, ses passions, '
           'ses séries, ses projets) et fais-la parler le plus possible.'),
   _Activite(Icons.theater_comedy_outlined, 'Jeu de rôle', 'Restaurant, gare, correspondant, magasin…',
@@ -62,7 +62,7 @@ final _activites = [
   _Activite(Icons.style_outlined, 'Vocabulaire', 'Un thème, des mots, des petites phrases',
       (l) => 'Travail de vocabulaire en ${l.nom.toLowerCase()} : demande-lui un thème (ou propose-en un du programme de 3e), '
           'fais-lui découvrir une dizaine de mots utiles, puis fais-la les réutiliser dans des phrases. Interroge-la à la fin.'),
-  _Activite(Icons.spellcheck, 'Corriger mon texte', 'Elle écrit, l\'IA l\'aide à se corriger',
+  _Activite(Icons.spellcheck, 'Corriger mon texte', 'Tu écris, l\'IA t\'aide à te corriger',
       (l) => 'Je vais t\'écrire un texte en ${l.nom.toLowerCase()} (ou t\'envoyer une photo). Ne le corrige pas à ma place : '
           'souligne les erreurs une par une avec un indice, laisse-moi les corriger moi-même, puis explique la règle. '
           'Termine par la version corrigée et deux ou trois tournures plus naturelles. Commence par me demander mon texte.',

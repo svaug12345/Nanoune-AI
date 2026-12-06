@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'conso.dart';
 import 'settings.dart';
 import 'store.dart';
 
@@ -19,6 +20,9 @@ class SheetLogger {
     String question = '',
     String reponse = '',
     Map<String, dynamic>? usage,
+    String modele = '',
+    String contexte = '', // ce qui a été joint : projet, documents du programme, cours…
+    int pieces = 0, // photos et fichiers joints au message
   }) async {
     final row = {
       'date': DateTime.now().toIso8601String(),
@@ -28,8 +32,16 @@ class SheetLogger {
       'cours': cours,
       'question': question,
       'reponse': reponse,
-      'tokens_entree': usage?['input_tokens'] ?? '',
+      'tokens_entree': usage?['input_tokens'] ?? '', // jetons lus sans cache
       'tokens_sortie': usage?['output_tokens'] ?? '',
+      // Colonnes ajoutées en 1.6.0 pour suivre la dépense :
+      'cache_ecrit': usage == null ? '' : Conso.cacheEcrit(usage), // payé 1,25× : le 1er message d'une conversation
+      'cache_lu': usage == null ? '' : Conso.cacheLu(usage), // payé 0,1× : les messages suivants
+      'cout_usd': usage == null ? '' : double.parse(Conso.cout(usage).toStringAsFixed(4)),
+      'modele': modele,
+      'contexte': contexte,
+      'pieces': pieces,
+      'cout_jour_usd': double.parse((await Conso.aujourdhui()).toStringAsFixed(4)), // cumul du jour sur le téléphone
     };
     // Copie locale systématique (journal complet sur le téléphone).
     await File('${Store.rootDir}/journal.jsonl').writeAsString('${jsonEncode(row)}\n', mode: FileMode.append);

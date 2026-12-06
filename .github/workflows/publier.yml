@@ -1,0 +1,162 @@
+# Robot de publication de Nanoune AI (GitHub Actions)
+#
+# Fabrique l'APK signée et la publie en « release » GitHub (NanouneAI.apk).
+# L'appli voit la nouvelle release et propose la mise à jour toute seule :
+# plus besoin de passer par le PC.
+#
+# Quand le robot tourne-t-il ?
+# - tout seul, quand pubspec.yaml change sur main (ex. fusion d'une PR qui monte la version),
+#   si la release vX.Y.Z n'existe pas encore ;
+# - à la main : appli GitHub > dépôt > Actions > « Publier Nanoune AI » > Run workflow.
+#
+# Secrets nécessaires (Settings > Secrets and variables > Actions > Repository secrets),
+# mêmes noms que pour les autres applis :
+#   KEYSTORE_BASE64  la clé android/nanoun-release.jks en base64
+#   STOREPASSWORD    \
+#   KEYALIAS          > valeurs après le « = » dans android/key.properties
+#   KEYPASSWORD      /
+#
+# L'APK publiée ne contient ni l'ID de l'agent vocal ni l'adresse du journal
+# (le dépôt et les releases sont publics) : ils restent saisis dans ⚙️ sur le téléphone.
+
+name: Publier Nanoune AI
+
+on:
+  push:
+    branches: [main]
+    paths: ['pubspec.yaml']
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Notes de version (vide = section du CHANGELOG.md)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write # pour créer la release
+
+concurrency:
+  group: publier
+  cancel-in-progress: false
+
+env:
+  APP_NAME: Nanoune AI
+  APK_NAME: NanouneAI.apk # nom attendu par l'appli (lib/services/mise_a_jour.dart cherche un .apk)
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Lire la version de pubspec.yaml
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9.]+).*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "existe=oui" >> "$GITHUB_OUTPUT"
+            echo "::notice::La release v$VERSION existe déjà : rien à publier. Incrémente la version dans pubspec.yaml."
+          else
+            echo "existe=non" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Vérifier les secrets
+        if: steps.v.outputs.existe == 'non'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STOREPASSWORD: ${{ secrets.STOREPASSWORD }}
+          KEYALIAS: ${{ secrets.KEYALIAS }}
+          KEYPASSWORD: ${{ secrets.KEYPASSWORD }}
+        run: |
+          manquants=""
+          for s in KEYSTORE_BASE64 STOREPASSWORD KEYALIAS KEYPASSWORD; do
+            [ -z "${!s}" ] && manquants="$manquants $s"
+          done
+          if [ -n "$manquants" ]; then
+            echo "::error::Secrets manquants ou mal nommés :$manquants"
+            echo "Sans la clé de signature, l'APK ne pourrait pas s'installer par-dessus la version actuelle."
+            exit 1
+          fi
+
+      - name: Installer Java 17
+        if: steps.v.outputs.existe == 'non'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer Flutter (stable)
+        if: steps.v.outputs.existe == 'non'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Poser la clé de signature
+        if: steps.v.outputs.existe == 'non'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STOREPASSWORD: ${{ secrets.STOREPASSWORD }}
+          KEYALIAS: ${{ secrets.KEYALIAS }}
+          KEYPASSWORD: ${{ secrets.KEYPASSWORD }}
+        run: |
+          # La clé est écrite dans android/app (storeFile est relatif à ce dossier),
+          # key.properties dans android/ (lu par android/app/build.gradle.kts).
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload.jks
+          {
+            echo "storePassword=$STOREPASSWORD"
+            echo "keyPassword=$KEYPASSWORD"
+            echo "keyAlias=$KEYALIAS"
+            echo "storeFile=upload.jks"
+          } > android/key.properties
+
+      - name: Compiler l'APK
+        if: steps.v.outputs.existe == 'non'
+        run: |
+          flutter --version
+          flutter pub get
+          flutter build apk --release --split-per-abi --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$APK_NAME"
+          ls -lh "$APK_NAME"
+
+      - name: Garder l'APK (onglet Artifacts du run)
+        if: steps.v.outputs.existe == 'non'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NanouneAI-${{ steps.v.outputs.version }}
+          path: ${{ env.APK_NAME }}
+
+      - name: Préparer les notes de version
+        if: steps.v.outputs.existe == 'non'
+        env:
+          NOTES: ${{ github.event.inputs.notes }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if [ -n "$NOTES" ]; then
+            printf '%s\n' "$NOTES" > notes.txt
+          else
+            # Section « ## X.Y.Z » du CHANGELOG, jusqu'à la section suivante.
+            awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.txt
+          fi
+          [ -s notes.txt ] || echo "Nouvelle version de $APP_NAME." > notes.txt
+          cat notes.txt
+
+      - name: Publier la release
+        if: steps.v.outputs.existe == 'non'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "$APK_NAME" \
+            --title "$APP_NAME $VERSION" \
+            --notes-file notes.txt \
+            --target "$GITHUB_SHA"
+
+      - name: Effacer la clé
+        if: always()
+        run: rm -f android/app/upload.jks android/key.properties

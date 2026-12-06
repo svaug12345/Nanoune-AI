@@ -12,13 +12,21 @@ class ChatController extends ChangeNotifier {
 
   Conversation? conv;
   List<Cours> cours = [];
+  Projet? projet; // projet de la conversation en cours (comme dans Claude)
+  /// Documents du programme à joindre (ex. ['brevet', 'maths']).
+  /// Vide par défaut : Claude connaît déjà le programme de 3e, et chaque document
+  /// envoyé se paie à chaque conversation. On ne les joint que là où ils servent
+  /// vraiment (sujets blancs, épreuves du brevet, oral).
+  List<String> docs = [];
   bool busy = false;
   String streaming = ''; // réponse en cours d'écriture
   String? error;
 
-  void nouvelle({List<Cours> avecCours = const []}) {
+  void nouvelle({List<Cours> avecCours = const [], Projet? dansProjet, List<String> avecDocs = const []}) {
     conv = null;
+    docs = List.of(avecDocs);
     cours = List.of(avecCours);
+    projet = dansProjet;
     streaming = '';
     error = null;
     notifyListeners();
@@ -28,20 +36,55 @@ class ChatController extends ChangeNotifier {
     final tous = await Store.listCours();
     conv = c;
     cours = tous.where((x) => c.coursIds.contains(x.id)).toList();
+    projet = c.projetId == null ? null : await Store.getProjet(c.projetId!);
+    docs = List.of(c.docs);
     streaming = '';
     error = null;
     notifyListeners();
   }
 
-  Future<void> envoyer(String text, {List<String> photos = const []}) async {
-    if (busy || (text.trim().isEmpty && photos.isEmpty)) return;
+  /// Range la conversation (en cours ou à venir) dans un projet, ou l'en sort (null).
+  Future<void> choisirProjet(Projet? p) async {
+    projet = p;
+    if (conv != null) {
+      conv!.projetId = p?.id;
+      await Store.saveConversation(conv!);
+    }
+    notifyListeners();
+  }
+
+  /// Change les cours joints à la conversation.
+  Future<void> choisirCours(List<Cours> l) async {
+    cours = List.of(l);
+    if (conv != null) {
+      conv!.coursIds
+        ..clear()
+        ..addAll(l.map((c) => c.id));
+      await Store.saveConversation(conv!);
+    }
+    notifyListeners();
+  }
+
+  /// Recharge le projet (après une modification de ses instructions ou fichiers).
+  Future<void> rafraichirProjet() async {
+    if (projet == null) return;
+    projet = await Store.getProjet(projet!.id);
+    notifyListeners();
+  }
+
+  Future<void> envoyer(String text, {List<String> photos = const [], List<Fichier> fichiers = const []}) async {
+    if (busy || (text.trim().isEmpty && photos.isEmpty && fichiers.isEmpty)) return;
     final now = DateTime.now();
+    String titre = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (titre.isEmpty) titre = fichiers.isNotEmpty ? '📎 ${fichiers.first.nom}' : '📷 Photo';
     conv ??= Conversation(
       id: newId(),
       date: now,
       maj: now,
-      titre: text.trim().isEmpty ? '📷 Photo' : text.trim().replaceAll(RegExp(r'\s+'), ' '),
+      titre: titre,
       coursIds: cours.map((c) => c.id).toList(),
+      projetId: projet?.id,
+      docs: List.of(docs),
       messages: [],
     );
     if (conv!.titre.length > 60) conv!.titre = '${conv!.titre.substring(0, 60)}…';
@@ -49,8 +92,14 @@ class ChatController extends ChangeNotifier {
     for (final p in photos) {
       kept.add(await Store.keepPhoto(p));
     }
-    conv!.messages.add(Msg(role: 'user', text: text.trim(), images: kept));
-    await _repondre(text.trim() + (kept.isNotEmpty ? ' [+${kept.length} photo(s)]' : ''));
+    final gardes = <Fichier>[];
+    for (final f in fichiers) {
+      gardes.add(await Store.keepFichier(f));
+    }
+    conv!.messages.add(Msg(role: 'user', text: text.trim(), images: kept, fichiers: gardes));
+    await _repondre(text.trim() +
+        (kept.isNotEmpty ? ' [+${kept.length} photo(s)]' : '') +
+        (gardes.isNotEmpty ? ' [+ ${gardes.map((f) => f.nom).join(', ')}]' : ''));
   }
 
   /// Refait la dernière réponse (bouton « Réessayer »).
@@ -70,8 +119,10 @@ class ChatController extends ChangeNotifier {
 
     try {
       final reply = await Claude.stream(
-        system: systemPrompt(cours),
+        system: systemPrompt(cours, projet: projet, docs: docs),
         messages: conv!.messages,
+        joints: projet?.fichiers ?? const [],
+        jointsTitre: 'Fichiers du projet « ${projet?.nom ?? ''} » :',
         onText: (d) {
           streaming += d;
           notifyListeners();
@@ -94,6 +145,16 @@ class ChatController extends ChangeNotifier {
         question: question,
         reponse: reply.text,
         usage: reply.usage,
+        modele: reply.model,
+        // Ce qui alourdit la requête : utile pour comprendre ce qui coûte.
+        contexte: [
+          if (projet != null) 'projet « ${projet!.nom} » (${projet!.fichiers.length} fichier(s))',
+          if (docs.isNotEmpty) 'docs : ${docs.join(', ')}',
+          if (cours.isNotEmpty) '${cours.length} cours',
+          '${conv!.messages.length} messages',
+        ].join(' · '),
+        pieces: conv!.messages.lastWhere((m) => m.role == 'user', orElse: () => Msg(role: 'user')).images.length +
+            conv!.messages.lastWhere((m) => m.role == 'user', orElse: () => Msg(role: 'user')).fichiers.length,
       );
     } catch (e) {
       // On retire la question restée sans réponse pour pouvoir la renvoyer.

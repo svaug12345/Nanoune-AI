@@ -26,20 +26,36 @@ Future<List<String>> pickPhotos(BuildContext context) async {
       ]),
     ),
   );
-  if (source == null) return [];
+  if (source == null || !context.mounted) return [];
+  return source == 'camera' ? prendrePhoto(context) : choisirPhotos(context);
+}
+
+/// Ouvre directement l'appareil photo (menu « + » de la conversation).
+Future<List<String>> prendrePhoto(BuildContext context) async {
   try {
-    if (source == 'camera') {
-      if (!(await Permission.camera.request()).isGranted) return [];
-      final x = await _picker.pickImage(source: ImageSource.camera, maxWidth: 2000, maxHeight: 2000, imageQuality: 85);
-      return x == null ? [] : [x.path];
-    }
+    if (!(await Permission.camera.request()).isGranted) return [];
+    final x = await _picker.pickImage(source: ImageSource.camera, maxWidth: 2000, maxHeight: 2000, imageQuality: 85);
+    return x == null ? [] : [x.path];
+  } catch (e) {
+    _erreur(context, e);
+    return [];
+  }
+}
+
+/// Ouvre directement la galerie, plusieurs photos possibles.
+Future<List<String>> choisirPhotos(BuildContext context) async {
+  try {
     final xs = await _picker.pickMultiImage(maxWidth: 2000, maxHeight: 2000, imageQuality: 85);
     return xs.map((x) => x.path).toList();
   } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Photo impossible : $e')));
-    }
+    _erreur(context, e);
     return [];
+  }
+}
+
+void _erreur(BuildContext context, Object e) {
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Photo impossible : $e')));
   }
 }
 

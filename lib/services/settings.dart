@@ -20,6 +20,8 @@ class Settings extends ChangeNotifier {
   String sheetUrl = '';
   String prenom = 'Nanon';
   String profil = '';
+  /// Dépense maximale par jour, en dollars (0 = pas de limite). Voir conso.dart.
+  double plafondJour = 1.5;
   /// Toujours Claude Opus 5.5 : pas de choix à faire dans l'appli.
   final String model = 'claude-opus-5-5';
 
@@ -34,6 +36,7 @@ class Settings extends ChangeNotifier {
     if (sheetUrl.isEmpty) sheetUrl = sheetUrlDefaut;
     prenom = p.getString('prenom') ?? 'Nanon';
     profil = p.getString('profil') ?? '';
+    plafondJour = p.getDouble('plafondJour') ?? 1.5;
     notifyListeners();
   }
 
@@ -43,6 +46,7 @@ class Settings extends ChangeNotifier {
     required String sheetUrl,
     required String prenom,
     required String profil,
+    double? plafondJour,
   }) async {
     final p = await SharedPreferences.getInstance();
     this.claudeKey = claudeKey.trim();
@@ -55,6 +59,10 @@ class Settings extends ChangeNotifier {
     await _secure.write(key: 'sheetUrl', value: this.sheetUrl);
     await p.setString('prenom', this.prenom);
     await p.setString('profil', this.profil);
+    if (plafondJour != null && plafondJour >= 0) {
+      this.plafondJour = plafondJour;
+      await p.setDouble('plafondJour', plafondJour);
+    }
     notifyListeners();
   }
 }

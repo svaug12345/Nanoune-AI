@@ -51,6 +51,76 @@ class Cours {
       );
 }
 
+/// Un fichier joint (PDF, texte, image), copié dans le dossier de l'appli.
+class Fichier {
+  final String path; // chemin local
+  final String nom; // nom affiché (ex. « exposé.pdf »)
+  final String mime; // type (application/pdf, text/plain, image/png…)
+  final int taille; // en octets
+
+  const Fichier({required this.path, required this.nom, required this.mime, this.taille = 0});
+
+  String get _ext => nom.contains('.') ? nom.split('.').last.toLowerCase() : '';
+  bool get estPdf => mime == 'application/pdf' || _ext == 'pdf';
+  bool get estImage => mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(_ext);
+  bool get estTexte =>
+      !estPdf &&
+      !estImage &&
+      (mime.startsWith('text/') ||
+          mime == 'application/json' ||
+          ['txt', 'md', 'csv', 'json', 'html', 'xml', 'py', 'js', 'dart', 'tex', 'srt'].contains(_ext));
+
+  /// Taille lisible : « 340 Ko », « 2,1 Mo ».
+  String get tailleLisible {
+    if (taille <= 0) return '';
+    if (taille < 1024 * 1024) return '${(taille / 1024).ceil()} Ko';
+    return '${(taille / 1024 / 1024).toStringAsFixed(1).replaceAll('.', ',')} Mo';
+  }
+
+  Map<String, dynamic> toJson() => {'path': path, 'nom': nom, 'mime': mime, 'taille': taille};
+
+  factory Fichier.fromJson(Map<String, dynamic> j) =>
+      Fichier(path: j['path'], nom: j['nom'] ?? 'fichier', mime: j['mime'] ?? '', taille: (j['taille'] as num?)?.toInt() ?? 0);
+}
+
+/// Un projet, comme dans l'appli Claude : un nom, des instructions que l'IA suit
+/// dans toutes les conversations du projet, et des fichiers qu'elle a toujours sous les yeux.
+class Projet {
+  final String id;
+  final DateTime date;
+  String nom;
+  String description;
+  String instructions;
+  final List<Fichier> fichiers;
+
+  Projet({
+    required this.id,
+    required this.date,
+    required this.nom,
+    this.description = '',
+    this.instructions = '',
+    List<Fichier>? fichiers,
+  }) : fichiers = fichiers ?? [];
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'date': date.toIso8601String(),
+        'nom': nom,
+        'description': description,
+        'instructions': instructions,
+        'fichiers': fichiers.map((f) => f.toJson()).toList(),
+      };
+
+  factory Projet.fromJson(Map<String, dynamic> j) => Projet(
+        id: j['id'],
+        date: DateTime.parse(j['date']),
+        nom: j['nom'] ?? 'Projet',
+        description: j['description'] ?? '',
+        instructions: j['instructions'] ?? '',
+        fichiers: ((j['fichiers'] as List?) ?? []).map((f) => Fichier.fromJson(Map<String, dynamic>.from(f))).toList(),
+      );
+}
+
 /// Un message tel qu'on le garde sur le téléphone.
 /// - user      : text + images (chemins de fichiers)
 /// - assistant : content = blocs renvoyés par l'API, rejoués tels quels
@@ -59,9 +129,10 @@ class Msg {
   final String role;
   final String text;
   final List<String> images;
+  final List<Fichier> fichiers; // PDF, textes… joints par l'utilisatrice
   final List<dynamic>? content;
 
-  Msg({required this.role, this.text = '', this.images = const [], this.content});
+  Msg({required this.role, this.text = '', this.images = const [], this.fichiers = const [], this.content});
 
   String get displayText {
     if (role != 'assistant' || content == null) return text;
@@ -75,6 +146,7 @@ class Msg {
         'role': role,
         if (text.isNotEmpty) 'text': text,
         if (images.isNotEmpty) 'images': images,
+        if (fichiers.isNotEmpty) 'fichiers': fichiers.map((f) => f.toJson()).toList(),
         if (content != null) 'content': content,
       };
 
@@ -82,6 +154,7 @@ class Msg {
         role: j['role'],
         text: j['text'] ?? '',
         images: List<String>.from(j['images'] ?? const []),
+        fichiers: ((j['fichiers'] as List?) ?? []).map((f) => Fichier.fromJson(Map<String, dynamic>.from(f))).toList(),
         content: j['content'] as List<dynamic>?,
       );
 }
@@ -92,6 +165,8 @@ class Conversation {
   DateTime maj;
   String titre;
   final List<String> coursIds;
+  String? projetId; // projet auquel appartient la conversation (facultatif)
+  final List<String> docs; // documents du programme joints (ex. 'brevet', 'maths'), souvent aucun
   final bool vocal; // conversation faite avec l'agent vocal (lecture seule)
   final List<Msg> messages;
 
@@ -101,6 +176,8 @@ class Conversation {
     required this.maj,
     required this.titre,
     required this.coursIds,
+    this.projetId,
+    this.docs = const [],
     this.vocal = false,
     required this.messages,
   });
@@ -111,6 +188,8 @@ class Conversation {
         'maj': maj.toIso8601String(),
         'titre': titre,
         'coursIds': coursIds,
+        if (projetId != null) 'projetId': projetId,
+        if (docs.isNotEmpty) 'docs': docs,
         'vocal': vocal,
         'messages': messages.map((m) => m.toJson()).toList(),
       };
@@ -121,6 +200,8 @@ class Conversation {
         maj: DateTime.parse(j['maj'] ?? j['date']),
         titre: j['titre'] ?? '',
         coursIds: List<String>.from(j['coursIds'] ?? const []),
+        projetId: j['projetId'],
+        docs: List<String>.from(j['docs'] ?? const []),
         vocal: j['vocal'] ?? false,
         messages: (j['messages'] as List).map((m) => Msg.fromJson(m)).toList(),
       );
@@ -132,7 +213,7 @@ class Store {
 
   static Future<void> init() async {
     _root = await getApplicationDocumentsDirectory();
-    for (final d in ['cours', 'conversations', 'photos']) {
+    for (final d in ['cours', 'conversations', 'photos', 'projets', 'fichiers']) {
       await Directory('${_root.path}/$d').create(recursive: true);
     }
   }
@@ -181,6 +262,65 @@ class Store {
   static Future<void> deleteConversation(Conversation c) async {
     final f = File('${_root.path}/conversations/${c.id}.json');
     if (await f.exists()) await f.delete();
+  }
+
+  // ---- Projets ----
+
+  static Future<List<Projet>> listProjets() async {
+    final files = Directory('${_root.path}/projets').listSync().whereType<File>().where((f) => f.path.endsWith('.json'));
+    final list = <Projet>[];
+    for (final f in files) {
+      try {
+        list.add(Projet.fromJson(jsonDecode(await f.readAsString())));
+      } catch (_) {}
+    }
+    list.sort((a, b) => a.nom.toLowerCase().compareTo(b.nom.toLowerCase()));
+    return list;
+  }
+
+  static Future<Projet?> getProjet(String id) async {
+    final f = File('${_root.path}/projets/$id.json');
+    if (!await f.exists()) return null;
+    try {
+      return Projet.fromJson(jsonDecode(await f.readAsString()));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> saveProjet(Projet p) =>
+      File('${_root.path}/projets/${p.id}.json').writeAsString(jsonEncode(p.toJson()));
+
+  /// Supprime le projet et ses fichiers. Ses conversations sont gardées
+  /// (elles redeviennent des conversations normales).
+  static Future<void> deleteProjet(Projet p) async {
+    final f = File('${_root.path}/projets/${p.id}.json');
+    if (await f.exists()) await f.delete();
+    for (final x in p.fichiers) {
+      await supprimerFichier(x);
+    }
+    for (final c in await listConversations()) {
+      if (c.projetId == p.id) {
+        c.projetId = null;
+        await saveConversation(c);
+      }
+    }
+  }
+
+  // ---- Fichiers joints ----
+
+  /// Copie un fichier choisi (dans le cache) vers le dossier de l'appli, pour le garder.
+  static Future<Fichier> keepFichier(Fichier f) async {
+    if (f.path.startsWith('${_root.path}/fichiers/')) return f; // déjà rangé
+    final propre = f.nom.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final dest = '${_root.path}/fichiers/${newId()}_$propre';
+    await File(f.path).copy(dest);
+    return Fichier(path: dest, nom: f.nom, mime: f.mime, taille: await File(dest).length());
+  }
+
+  static Future<void> supprimerFichier(Fichier f) async {
+    final x = File(f.path);
+    if (await x.exists()) await x.delete();
   }
 
   /// Copie une photo prise dans le dossier de l'appli et renvoie son chemin.

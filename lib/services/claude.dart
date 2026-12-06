@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'conso.dart';
+import 'fichiers.dart';
 import 'settings.dart';
 import 'store.dart';
 
@@ -20,7 +22,8 @@ class ClaudeReply {
   final String text;
   final String stopReason;
   final Map<String, dynamic> usage;
-  ClaudeReply(this.content, this.text, this.stopReason, this.usage);
+  final String model; // modèle qui a vraiment répondu (peut changer en cas de repli)
+  ClaudeReply(this.content, this.text, this.stopReason, this.usage, this.model);
 }
 
 /// Appels à l'API Claude en HTTP (il n'existe pas de SDK officiel en Dart).
@@ -70,7 +73,14 @@ class Claude {
         'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(await f.readAsBytes())},
       });
     }
+    // Fichiers joints (PDF, textes, images) : avant le texte, comme le conseille la doc de Claude.
+    for (final f in m.fichiers) {
+      final b = await Fichiers.bloc(f);
+      if (b != null) blocks.add(b);
+    }
     if (m.text.trim().isNotEmpty) blocks.add({'type': 'text', 'text': m.text.trim()});
+    // L'API refuse un message vide (ex. fichier supprimé du téléphone entre-temps).
+    if (blocks.isEmpty) blocks.add({'type': 'text', 'text': '(fichier indisponible)'});
     return {'role': 'user', 'content': blocks};
   }
 
@@ -80,17 +90,42 @@ class Claude {
     required List<Msg> messages,
     required void Function(String delta) onText,
     String effort = 'medium',
+    List<Fichier> joints = const [],
+    String jointsTitre = '',
   }) async {
+    // Plafond de dépense du jour (voir conso.dart) : on n'appelle pas l'API s'il est atteint.
+    final stop = await Conso.bloque();
+    if (stop != null) throw ClaudeException(stop);
+
     final apiMessages = <Map<String, dynamic>>[];
     for (final m in messages) {
       apiMessages.add(await toApi(m));
+    }
+    // Fichiers du projet : glissés au tout début du premier message de Nanon.
+    // Ils restent au même endroit à chaque tour, donc l'API les garde en cache
+    // (on ne les repaie pas plein pot à chaque question).
+    if (joints.isNotEmpty) {
+      final blocs = <Map<String, dynamic>>[];
+      for (final f in joints) {
+        final b = await Fichiers.bloc(f);
+        if (b != null) blocs.add(b);
+      }
+      final premier = apiMessages.indexWhere((m) => m['role'] == 'user' && m['content'] is List);
+      if (blocs.isNotEmpty && premier >= 0) {
+        (apiMessages[premier]['content'] as List).insertAll(0, [
+          {'type': 'text', 'text': jointsTitre},
+          ...blocs,
+        ]);
+      }
     }
     final body = {
       'model': Settings.instance.model,
       'max_tokens': 64000,
       'stream': true,
       'fallbacks': 'default',
-      'cache_control': {'type': 'ephemeral', 'ttl': '1h'}, // le programme reste en cache 1 h
+      // Cache de 5 min (écriture à 1,25× le prix, relecture à 0,1×) : suffit pour enchaîner
+      // les questions d'une conversation. Le cache 1 h coûtait 2× à l'écriture et ne resservait presque jamais.
+      'cache_control': {'type': 'ephemeral'},
       'output_config': {'effort': effort},
       'system': system,
       'messages': apiMessages,
@@ -110,6 +145,7 @@ class Claude {
       final blocks = <int, Map<String, dynamic>>{};
       final text = StringBuffer();
       var stopReason = '';
+      var model = Settings.instance.model;
       final usage = <String, dynamic>{};
 
       final lines = res.stream.transform(utf8.decoder).transform(const LineSplitter());
@@ -121,6 +157,7 @@ class Claude {
         switch (ev['type']) {
           case 'message_start':
             usage.addAll(Map<String, dynamic>.from(ev['message']?['usage'] ?? {}));
+            model = ev['message']?['model'] ?? model;
             break;
           case 'content_block_start':
             blocks[ev['index']] = Map<String, dynamic>.from(ev['content_block']);
@@ -153,7 +190,8 @@ class Claude {
       }
       final keys = blocks.keys.toList()..sort();
       final content = [for (final k in keys) blocks[k]!];
-      return ClaudeReply(content, text.toString(), stopReason, usage);
+      await Conso.ajouter(usage);
+      return ClaudeReply(content, text.toString(), stopReason, usage, model);
     } on SocketException {
       throw ClaudeException('Pas de connexion internet.');
     } on TimeoutException {
@@ -180,6 +218,8 @@ class Claude {
 
   /// Lit les photos d'un cours et renvoie {titre, matiere, transcription, resume}.
   static Future<Map<String, dynamic>> analyseCours(List<String> photos, String precision) async {
+    final stop = await Conso.bloque();
+    if (stop != null) throw ClaudeException(stop);
     final content = <Map<String, dynamic>>[];
     for (final p in photos) {
       content.add({
@@ -223,6 +263,8 @@ class Claude {
     final j = jsonDecode(bodyText);
     if (j['stop_reason'] == 'refusal') throw ClaudeException('Claude n\'a pas pu lire ces photos.');
     final txt = (j['content'] as List).firstWhere((b) => b['type'] == 'text')['text'] as String;
-    return {...jsonDecode(txt) as Map<String, dynamic>, 'usage': j['usage']};
+    final usage = Map<String, dynamic>.from(j['usage'] ?? {});
+    await Conso.ajouter(usage);
+    return {...jsonDecode(txt) as Map<String, dynamic>, 'usage': usage, 'modele': j['model'] ?? Settings.instance.model};
   }
 }

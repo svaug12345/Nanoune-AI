@@ -1,0 +1,11 @@
+# Nouveautés de Nanoune AI
+
+Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
+comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
+
+## 1.6.0
+- Nouvelle zone de saisie, comme dans Claude : ➕ pour ajouter, 🎙️ pour parler, ↑ pour envoyer.
+- ➕ Fichiers : tu peux envoyer un PDF, un texte ou une image (cours, sujet, énoncé…).
+- 📁 Projets : regroupe tes conversations (un exposé, l'oral du brevet…) avec des consignes et des fichiers que l'IA garde en tête.
+- ➕ Mes cours : choisis les cours sur lesquels on travaille, à tout moment.
+- Réponses plus économes : l'appli n'envoie plus tout le programme à chaque conversation.

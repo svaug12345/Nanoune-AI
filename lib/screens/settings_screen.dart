@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/sv_theme.dart';
 
 import '../main.dart';
+import '../services/conso.dart';
 import '../services/mise_a_jour.dart';
 import '../services/settings.dart';
 import '../services/sheet_logger.dart';
@@ -21,6 +22,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final sheetUrl = TextEditingController(text: s.sheetUrl);
   late final prenom = TextEditingController(text: s.prenom);
   late final profil = TextEditingController(text: s.profil);
+  late final plafond = TextEditingController(text: s.plafondJour.toStringAsFixed(2));
+  double depenseJour = 0; // dépense estimée aujourd'hui
   final bool cacheCle = true;
 
   List<String> get _manquants => [
@@ -48,6 +51,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     MiseAJour.versionActuelle().then((v) {
       if (mounted) setState(() => version = v);
+    });
+    Conso.aujourdhui().then((d) {
+      if (mounted) setState(() => depenseJour = d);
     });
   }
 
@@ -86,6 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       sheetUrl: sheetUrl.text,
       prenom: prenom.text,
       profil: profil.text,
+      plafondJour: double.tryParse(plafond.text.replaceAll(',', '.').trim()),
     );
     SheetLogger.flush();
     if (!mounted) return;
@@ -165,6 +172,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _field(claudeKey, 'Clé API Claude', hint: 'sk-ant-…', secret: true),
                 _field(agentId, 'ID de l\'agent vocal', hint: 'agent_…', secret: true),
                 _field(sheetUrl, 'Adresse du script du journal', hint: 'https://script.google.com/macros/s/…/exec?cle=…', secret: true),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TextField(
+                    controller: plafond,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'Plafond de dépense par jour (\$, 0 = aucun)',
+                      helperText: 'Dépensé aujourd\'hui (estimation) : ${depenseJour.toStringAsFixed(2)} \$',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
