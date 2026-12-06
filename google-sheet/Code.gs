@@ -87,7 +87,7 @@ function feuille_() {
   // En-têtes (re)écrits à chaque fois : ajoute les nouvelles colonnes aux anciens journaux.
   const entete = sheet.getRange(1, 1, 1, COLONNES.length);
   if (entete.getValues()[0].join('|') !== COLONNES.join('|')) {
-    entete.setValues([COLONNES]).setFontWeight('bold').setBackground('#ebe8ff');
+    entete.setValues([COLONNES]).setFontWeight('bold').setBackground('#D4ECEA');
     sheet.getRange('L:L').setNumberFormat('0.0000 $');
     sheet.getRange('P:P').setNumberFormat('0.00 $');
     synthese_();
