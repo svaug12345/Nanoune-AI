@@ -24,6 +24,15 @@
 
 const SECRET = ''; // ex. 'nanon-2026' ; laisse vide pour ne pas vérifier
 
+// Identifiant de la Sheet (dans son adresse : /spreadsheets/d/<ID>/edit).
+// On l'ouvre par son ID pour que le script marche aussi s'il n'est pas « lié » à la Sheet
+// (projet créé directement sur script.google.com).
+const SHEET_ID = '1IOfOVdo9ZZ-7h8oGbM0BJckKuZIOIhIRXlcdgs6ocuU';
+
+function classeur_() {
+  return SpreadsheetApp.openById(SHEET_ID);
+}
+
 // Les 9 premières colonnes sont celles des versions précédentes (on ne les déplace pas,
 // pour que les anciennes lignes restent alignées). Les suivantes servent au suivi des coûts.
 const COLONNES = [
@@ -65,7 +74,7 @@ function installer() {
 
 /** L'onglet « Journal » : créé s'il n'existe pas, en-têtes complétés sinon. */
 function feuille_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = classeur_();
   let sheet = ss.getSheetByName('Journal');
   if (!sheet) {
     sheet = ss.insertSheet('Journal', 0);
@@ -92,7 +101,7 @@ function feuille_() {
  * (Tu peux aussi le recréer à la main : sélectionne la fonction synthese_ et clique ▶ Exécuter.)
  */
 function synthese_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = classeur_();
   let s = ss.getSheetByName('Synthèse');
   if (!s) s = ss.insertSheet('Synthèse', 1);
   s.clear();
