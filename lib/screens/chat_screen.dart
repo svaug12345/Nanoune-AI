@@ -1,7 +1,8 @@
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/chat_controller.dart';
 import '../services/fichiers.dart';
@@ -47,6 +48,8 @@ class _ChatScreenState extends State<ChatScreen> {
     ctrl.addListener(_changed);
     Settings.instance.addListener(_refresh);
     input.addListener(_refresh);
+    // Clavier d'ordinateur : Entrée envoie, Maj+Entrée passe à la ligne (comme Claude).
+    focus.onKeyEvent = _touche;
     // Une fois par lancement : y a-t-il une nouvelle version sur GitHub ?
     // (Pas sur le web : la page est toujours à jour.)
     if (!_majVerifiee && !kIsWeb) {
@@ -93,12 +96,44 @@ class _ChatScreenState extends State<ChatScreen> {
 
   bool _forcerBas = false;
 
+  /// Vrai sur un ordinateur (Windows, Mac, Linux), dans l'appli comme dans le navigateur.
+  /// Sur téléphone, on garde le comportement habituel : la touche Entrée du clavier
+  /// à l'écran passe à la ligne, et on envoie avec la flèche (comme l'appli Claude).
+  static bool get _surOrdinateur =>
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.linux;
+
+  /// Appelée pour chaque touche frappée dans la zone de saisie.
+  /// On ne s'occupe que d'Entrée ; toutes les autres touches suivent leur chemin normal.
+  KeyEventResult _touche(FocusNode noeud, KeyEvent e) {
+    if (!_surOrdinateur || e is! KeyDownEvent) return KeyEventResult.ignored;
+    final entree = e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter;
+    if (!entree) return KeyEventResult.ignored;
+    // Maj+Entrée : on laisse la zone de saisie ajouter un retour à la ligne.
+    if (HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
+    // Saisie d'un caractère composé en cours (accents via le clavier, IME) : Entrée sert à le valider.
+    if (input.value.composing.isValid) return KeyEventResult.ignored;
+    // Entrée seule : on envoie (sauf si une réponse est déjà en train de s'écrire).
+    // « handled » empêche la zone de saisie d'ajouter un saut de ligne.
+    if (!ctrl.busy) {
+      _send();
+      // Filet de sécurité pour certains navigateurs : si un saut de ligne s'est quand même
+      // glissé dans la zone vidée, on l'efface à l'image suivante.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (input.text.trim().isEmpty && input.text.isNotEmpty) input.clear();
+      });
+    }
+    return KeyEventResult.handled;
+  }
+
   Future<void> _send() async {
     final text = input.text;
     final ph = List.of(photos);
     final fi = List.of(fichiers);
     if (text.trim().isEmpty && ph.isEmpty && fi.isEmpty) return;
     input.clear();
+    focus.requestFocus(); // on peut enchaîner la question suivante sans recliquer
     _forcerBas = true;
     setState(() {
       photos.clear();
@@ -585,12 +620,16 @@ class _Composer extends StatelessWidget {
                   child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: sv.ink)),
                 )
               else
-                GestureDetector(
+                MouseRegion(
+                  // Sur ordinateur, la souris devient une main au-dessus du bouton.
+                  cursor: aEnvoyer ? SystemMouseCursors.click : SystemMouseCursors.basic,
+                  child: GestureDetector(
                   onTap: aEnvoyer ? onSend : null,
                   child: AnimatedOpacity(
                     duration: const Duration(milliseconds: 150),
                     opacity: aEnvoyer ? 1 : 0.35,
                     child: _rond(fond: sv.ink, child: Icon(Icons.arrow_upward_rounded, color: sv.surface, size: 24)),
+                  ),
                   ),
                 ),
             ]),
