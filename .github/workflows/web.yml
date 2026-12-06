@@ -1,0 +1,80 @@
+# Robot de la version web de Nanoune AI.
+#
+# - Sur main (ou à la main) : compile l'appli pour le navigateur et la publie sur
+#   GitHub Pages → https://baiji.fr/Nanoune-AI/ (ou svaug12345.github.io/Nanoune-AI/).
+# - Sur une pull request : vérifie seulement que l'appli compile (web + Android),
+#   pour repérer les erreurs avant de fusionner.
+#
+# La page ne contient aucun secret : Nanon tape son code d'accès, et c'est le
+# serveur (dossier worker/) qui garde la clé Claude.
+
+name: Version web Nanoune AI
+
+on:
+  push:
+    branches: [main]
+    paths: ['lib/**', 'web/**', 'assets/**', 'pubspec.yaml']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Compiler pour le web
+        run: |
+          flutter pub get
+          # base-href : la page est servie dans le sous-dossier /Nanoune-AI/
+          flutter build web --release --base-href /Nanoune-AI/
+      - name: Préparer la publication
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  publier:
+    if: github.event_name != 'pull_request'
+    needs: web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - name: Publier sur GitHub Pages
+        id: deploiement
+        uses: actions/deploy-pages@v4
+
+  # Vérification Android sur les pull requests (APK de test, non signée, non publiée).
+  android:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Compiler l'APK de test
+        run: |
+          flutter pub get
+          flutter build apk --debug --target-platform android-arm64

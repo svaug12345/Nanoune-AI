@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../theme/sv_theme.dart';
@@ -5,6 +6,8 @@ import '../theme/sv_theme.dart';
 import '../main.dart';
 import '../services/conso.dart';
 import '../services/mise_a_jour.dart';
+import '../services/serveur.dart';
+import '../services/synchro.dart';
 import '../services/settings.dart';
 import '../services/sheet_logger.dart';
 
@@ -18,6 +21,8 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final s = Settings.instance;
   late final claudeKey = TextEditingController(text: s.claudeKey);
+  late final code = TextEditingController(text: s.code);
+  Map<String, dynamic>? infosServeur; // plafond et dépense du jour, donnés par le serveur
   late final agentId = TextEditingController(text: s.agentId);
   late final sheetUrl = TextEditingController(text: s.sheetUrl);
   late final prenom = TextEditingController(text: s.prenom);
@@ -26,11 +31,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   double depenseJour = 0; // dépense estimée aujourd'hui
   final bool cacheCle = true;
 
-  List<String> get _manquants => [
-        if (s.claudeKey.isEmpty) 'clé Claude',
-        if (s.agentId.isEmpty) 'agent vocal',
-        if (s.sheetUrl.isEmpty) 'journal',
-      ];
+  // Avec un code d'accès, le serveur fournit tout (clé Claude, agent vocal, journal).
+  List<String> get _manquants => s.code.isNotEmpty
+      ? []
+      : [
+          if (s.claudeKey.isEmpty) 'code d\'accès',
+          if (!kIsWeb && s.agentId.isEmpty) 'agent vocal',
+          if (!kIsWeb && s.sheetUrl.isEmpty) 'journal',
+        ];
   bool get _toutBranche => _manquants.isEmpty;
 
   /// Erreur fréquente : l'adresse du tableur au lieu de celle du script.
@@ -43,12 +51,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!u.startsWith('https://script.google.com/')) return 'L\'adresse du journal doit commencer par https://script.google.com/';
     return null;
   }
+
   String version = '';
   bool chercheMaj = false;
 
   @override
   void initState() {
     super.initState();
+    if (Serveur.actif) {
+      Serveur.config()
+          .then((c) {
+            if (mounted) setState(() => infosServeur = c);
+          })
+          .catchError((_) {});
+    }
     MiseAJour.versionActuelle().then((v) {
       if (mounted) setState(() => version = v);
     });
@@ -77,9 +93,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _save() async {
-    if (claudeKey.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La clé API Claude est obligatoire.')));
+    if (code.text.trim().isEmpty && claudeKey.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Le code d\'accès est obligatoire.')));
       return;
+    }
+    // Nouveau code : on vérifie auprès du serveur avant d'enregistrer.
+    final ancienCode = s.code;
+    if (code.text.trim().isNotEmpty && code.text.trim() != ancienCode) {
+      s.code = code.text.trim();
+      try {
+        await Serveur.config();
+      } catch (e) {
+        s.code = ancienCode;
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('⚠️ $e')));
+        return;
+      }
     }
     final err = _verifierUrl();
     if (err != null) {
@@ -88,12 +116,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     await s.save(
       claudeKey: claudeKey.text,
+      code: code.text,
       agentId: agentId.text,
       sheetUrl: sheetUrl.text,
       prenom: prenom.text,
       profil: profil.text,
       plafondJour: double.tryParse(plafond.text.replaceAll(',', '.').trim()),
     );
+    // Code (nouveau ou non) : récupère l'agent vocal et lance la synchronisation.
+    await demarrerServeur();
     SheetLogger.flush();
     if (!mounted) return;
     if (widget.firstLaunch) {
@@ -111,6 +142,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     await s.save(
       claudeKey: claudeKey.text,
+      code: code.text,
       agentId: agentId.text,
       sheetUrl: sheetUrl.text,
       prenom: prenom.text,
@@ -119,25 +151,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final ok = await SheetLogger.test();
     if (!mounted) return;
     setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? '✅ Ligne de test envoyée : regarde le journal.' : '⚠️ Échec : vérifie l\'URL du script.'),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? '✅ Ligne de test envoyée : regarde le journal.' : '⚠️ Échec : vérifie l\'URL du script.')),
+    );
   }
 
   Widget _field(TextEditingController c, String label, {String? hint, bool secret = false, int lines = 1}) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: TextField(
-          controller: c,
-          obscureText: secret && cacheCle,
-          maxLines: secret ? 1 : lines,
-          autocorrect: !secret,
-          decoration: InputDecoration(
-            labelText: label,
-            hintText: hint,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextField(
+      controller: c,
+      obscureText: secret && cacheCle,
+      maxLines: secret ? 1 : lines,
+      autocorrect: !secret,
+      decoration: InputDecoration(labelText: label, hintText: hint, border: const OutlineInputBorder()),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +178,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (widget.firstLaunch)
             const Padding(
               padding: EdgeInsets.only(bottom: 16),
-              child: Text('Avant de commencer, il faut brancher l\'appli. Ces informations restent sur ce téléphone.'),
+              child: Text('Avant de commencer, tape le code d\'accès que papa t\'a donné. Il reste sur cet appareil.'),
             ),
           const Text('L\'élève', style: titre),
           const SizedBox(height: 8),
@@ -164,30 +192,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
               tilePadding: EdgeInsets.zero,
               initiallyExpanded: !_toutBranche,
               title: const Text('Connexions (parent)', style: titre),
-              subtitle: Text(_toutBranche
-                  ? '✅ Tout est branché : rien à faire ici.'
-                  : 'À remplir une fois par un parent : ${_manquants.join(', ')}.'),
+              subtitle: Text(
+                _toutBranche
+                    ? '✅ Tout est branché : rien à faire ici.'
+                    : 'À remplir une fois par un parent : ${_manquants.join(', ')}.',
+              ),
               children: [
                 const SizedBox(height: 8),
-                _field(claudeKey, 'Clé API Claude', hint: 'sk-ant-…', secret: true),
-                _field(agentId, 'ID de l\'agent vocal', hint: 'agent_…', secret: true),
-                _field(sheetUrl, 'Adresse du script du journal', hint: 'https://script.google.com/macros/s/…/exec?cle=…', secret: true),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: TextField(
-                    controller: plafond,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Plafond de dépense par jour (\$, 0 = aucun)',
-                      helperText: 'Dépensé aujourd\'hui (estimation) : ${depenseJour.toStringAsFixed(2)} \$',
-                      border: const OutlineInputBorder(),
+                _field(code, 'Code d\'accès', hint: 'donné par papa', secret: true),
+                if (s.code.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: ListenableBuilder(
+                      listenable: Synchro.instance,
+                      builder: (context, _) => Text(
+                        [
+                          if (infosServeur != null)
+                            'Dépensé aujourd\'hui (téléphone + web) : ${(infosServeur!['depenseJour'] as num).toStringAsFixed(2)} \$'
+                                ' sur ${(infosServeur!['plafond'] as num).toStringAsFixed(2)} \$',
+                          Synchro.instance.erreur != null
+                              ? '⚠️ Synchro : ${Synchro.instance.erreur}'
+                              : (Synchro.instance.derniere != null ? '✅ Conversations synchronisées' : 'Synchronisation…'),
+                        ].join('\n'),
+                        style: TextStyle(color: context.sv.inkMuted, height: 1.4),
+                      ),
                     ),
                   ),
-                ),
+                // Ancien mode, sans serveur (téléphone seulement).
+                if (!kIsWeb && s.code.isEmpty) ...[
+                  _field(claudeKey, 'Clé API Claude (sans code d\'accès)', hint: 'sk-ant-…', secret: true),
+                  _field(agentId, 'ID de l\'agent vocal', hint: 'agent_…', secret: true),
+                  _field(
+                    sheetUrl,
+                    'Adresse du script du journal',
+                    hint: 'https://script.google.com/macros/s/…/exec?cle=…',
+                    secret: true,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TextField(
+                      controller: plafond,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Plafond de dépense par jour (\$, 0 = aucun)',
+                        helperText: 'Dépensé aujourd\'hui (estimation) : ${depenseJour.toStringAsFixed(2)} \$',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                ],
                 Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
-                      onPressed: _testSheet, icon: const Icon(Icons.send), label: const Text('Tester l\'envoi vers le journal')),
+                    onPressed: _testSheet,
+                    icon: const Icon(Icons.send),
+                    label: const Text('Tester l\'envoi vers le journal'),
+                  ),
                 ),
               ],
             ),
@@ -199,16 +259,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('Enregistrer'),
           ),
           const SizedBox(height: 24),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.system_update),
-            title: Text('Nanoune AI ${version.isEmpty ? '' : 'version $version'}'),
-            subtitle: const Text('Vérifier s\'il existe une nouvelle version'),
-            trailing: chercheMaj
-                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))
-                : const Icon(Icons.chevron_right),
-            onTap: chercheMaj ? null : _verifierMaj,
-          ),
+          // Mise à jour de l'APK : seulement sur le téléphone (la version web est toujours à jour).
+          if (!kIsWeb)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.system_update),
+              title: Text('Nanoune AI ${version.isEmpty ? '' : 'version $version'}'),
+              subtitle: const Text('Vérifier s\'il existe une nouvelle version'),
+              trailing: chercheMaj
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))
+                  : const Icon(Icons.chevron_right),
+              onTap: chercheMaj ? null : _verifierMaj,
+            ),
         ],
       ),
     );

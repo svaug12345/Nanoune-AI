@@ -1,8 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
-import 'package:path_provider/path_provider.dart';
+import 'medias.dart';
+import 'plateforme/stockage.dart';
+import 'synchro.dart';
+
 
 String newId() {
   final now = DateTime.now();
@@ -18,7 +20,7 @@ class Cours {
   final String matiere;
   final String transcription;
   final String resume;
-  final List<String> photos; // chemins locaux
+  final List<String> photos; // références « m:… » (voir medias.dart)
 
   Cours({
     required this.id,
@@ -51,9 +53,9 @@ class Cours {
       );
 }
 
-/// Un fichier joint (PDF, texte, image), copié dans le dossier de l'appli.
+/// Un fichier joint (PDF, texte, image), enregistré comme média (voir medias.dart).
 class Fichier {
-  final String path; // chemin local
+  final String path; // référence « m:… » (ou ancien chemin sur le téléphone)
   final String nom; // nom affiché (ex. « exposé.pdf »)
   final String mime; // type (application/pdf, text/plain, image/png…)
   final int taille; // en octets
@@ -209,93 +211,90 @@ class Conversation {
 
 /// Stockage local (dossier privé de l'appli).
 class Store {
-  static late Directory _root;
+  // Les documents sont rangés par genre : « conversations/<id>.json », « projets/… », « cours/… ».
+  // Chaque enregistrement est aussi signalé à la synchronisation (envoi au serveur).
 
-  static Future<void> init() async {
-    _root = await getApplicationDocumentsDirectory();
-    for (final d in ['cours', 'conversations', 'photos', 'projets', 'fichiers']) {
-      await Directory('${_root.path}/$d').create(recursive: true);
-    }
-  }
+  static Future<void> init() => stockage.init();
 
-  static String get photosDir => '${_root.path}/photos';
-  static String get rootDir => _root.path;
-
-  static Future<List<Cours>> listCours() async {
-    final files = Directory('${_root.path}/cours').listSync().whereType<File>().where((f) => f.path.endsWith('.json'));
-    final list = <Cours>[];
-    for (final f in files) {
+  static Future<List<Map<String, dynamic>>> _tous(String genre) async {
+    final res = <Map<String, dynamic>>[];
+    for (final nom in await stockage.lister(genre)) {
+      if (!nom.endsWith('.json')) continue;
       try {
-        list.add(Cours.fromJson(jsonDecode(await f.readAsString())));
-      } catch (_) {}
+        res.add(Map<String, dynamic>.from(jsonDecode(await stockage.lireTexte('$genre/$nom') ?? '')));
+      } catch (_) {} // fichier abîmé : ignoré
     }
-    list.sort((a, b) => b.date.compareTo(a.date));
-    return list;
+    return res;
   }
 
-  static Future<void> saveCours(Cours c) =>
-      File('${_root.path}/cours/${c.id}.json').writeAsString(jsonEncode(c.toJson()));
-
-  static Future<void> deleteCours(Cours c) async {
-    await File('${_root.path}/cours/${c.id}.json').delete();
-    for (final p in c.photos) {
-      final f = File(p);
-      if (await f.exists()) await f.delete();
-    }
-  }
-
-  static Future<List<Conversation>> listConversations() async {
-    final files = Directory('${_root.path}/conversations').listSync().whereType<File>().where((f) => f.path.endsWith('.json'));
-    final list = <Conversation>[];
-    for (final f in files) {
-      try {
-        list.add(Conversation.fromJson(jsonDecode(await f.readAsString())));
-      } catch (_) {}
-    }
-    list.sort((a, b) => b.maj.compareTo(a.maj));
-    return list;
-  }
-
-  static Future<void> saveConversation(Conversation c) =>
-      File('${_root.path}/conversations/${c.id}.json').writeAsString(jsonEncode(c.toJson()));
-
-  static Future<void> deleteConversation(Conversation c) async {
-    final f = File('${_root.path}/conversations/${c.id}.json');
-    if (await f.exists()) await f.delete();
-  }
-
-  // ---- Projets ----
-
-  static Future<List<Projet>> listProjets() async {
-    final files = Directory('${_root.path}/projets').listSync().whereType<File>().where((f) => f.path.endsWith('.json'));
-    final list = <Projet>[];
-    for (final f in files) {
-      try {
-        list.add(Projet.fromJson(jsonDecode(await f.readAsString())));
-      } catch (_) {}
-    }
-    list.sort((a, b) => a.nom.toLowerCase().compareTo(b.nom.toLowerCase()));
-    return list;
-  }
-
-  static Future<Projet?> getProjet(String id) async {
-    final f = File('${_root.path}/projets/$id.json');
-    if (!await f.exists()) return null;
+  static Future<Map<String, dynamic>?> _un(String genre, String id) async {
+    final t = await stockage.lireTexte('$genre/$id.json');
+    if (t == null) return null;
     try {
-      return Projet.fromJson(jsonDecode(await f.readAsString()));
+      return Map<String, dynamic>.from(jsonDecode(t));
     } catch (_) {
       return null;
     }
   }
 
-  static Future<void> saveProjet(Projet p) =>
-      File('${_root.path}/projets/${p.id}.json').writeAsString(jsonEncode(p.toJson()));
+  static Future<void> _ecrire(String genre, String id, Map<String, dynamic> json) async {
+    await stockage.ecrireTexte('$genre/$id.json', jsonEncode(json));
+    await Synchro.instance.modifie(genre, id);
+  }
+
+  static Future<void> _effacer(String genre, String id) async {
+    await stockage.supprimer('$genre/$id.json');
+    await Synchro.instance.supprime(genre, id);
+  }
+
+  // ---- Cours ----
+
+  static Future<List<Cours>> listCours() async {
+    final list = (await _tous('cours')).map(Cours.fromJson).toList();
+    list.sort((a, b) => b.date.compareTo(a.date));
+    return list;
+  }
+
+  static Future<void> saveCours(Cours c) => _ecrire('cours', c.id, c.toJson());
+
+  static Future<void> deleteCours(Cours c) async {
+    await _effacer('cours', c.id);
+    for (final p in c.photos) {
+      await Medias.supprimer(p);
+    }
+  }
+
+  // ---- Conversations ----
+
+  static Future<List<Conversation>> listConversations() async {
+    final list = (await _tous('conversations')).map(Conversation.fromJson).toList();
+    list.sort((a, b) => b.maj.compareTo(a.maj));
+    return list;
+  }
+
+  static Future<void> saveConversation(Conversation c) => _ecrire('conversations', c.id, c.toJson());
+
+  static Future<void> deleteConversation(Conversation c) => _effacer('conversations', c.id);
+
+  // ---- Projets ----
+
+  static Future<List<Projet>> listProjets() async {
+    final list = (await _tous('projets')).map(Projet.fromJson).toList();
+    list.sort((a, b) => a.nom.toLowerCase().compareTo(b.nom.toLowerCase()));
+    return list;
+  }
+
+  static Future<Projet?> getProjet(String id) async {
+    final j = await _un('projets', id);
+    return j == null ? null : Projet.fromJson(j);
+  }
+
+  static Future<void> saveProjet(Projet p) => _ecrire('projets', p.id, p.toJson());
 
   /// Supprime le projet et ses fichiers. Ses conversations sont gardées
   /// (elles redeviennent des conversations normales).
   static Future<void> deleteProjet(Projet p) async {
-    final f = File('${_root.path}/projets/${p.id}.json');
-    if (await f.exists()) await f.delete();
+    await _effacer('projets', p.id);
     for (final x in p.fichiers) {
       await supprimerFichier(x);
     }
@@ -307,26 +306,18 @@ class Store {
     }
   }
 
-  // ---- Fichiers joints ----
+  // ---- Fichiers et photos ----
+  // Depuis la 1.7.0, photos et fichiers sont déjà enregistrés comme médias (« m:… »)
+  // au moment où on les choisit : ces fonctions ne font plus que convertir un éventuel
+  // ancien chemin.
 
-  /// Copie un fichier choisi (dans le cache) vers le dossier de l'appli, pour le garder.
   static Future<Fichier> keepFichier(Fichier f) async {
-    if (f.path.startsWith('${_root.path}/fichiers/')) return f; // déjà rangé
-    final propre = f.nom.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final dest = '${_root.path}/fichiers/${newId()}_$propre';
-    await File(f.path).copy(dest);
-    return Fichier(path: dest, nom: f.nom, mime: f.mime, taille: await File(dest).length());
+    if (Medias.estRef(f.path)) return f;
+    final ref = await Medias.convertir(f.path, mime: f.mime);
+    return Fichier(path: ref ?? f.path, nom: f.nom, mime: f.mime, taille: f.taille);
   }
 
-  static Future<void> supprimerFichier(Fichier f) async {
-    final x = File(f.path);
-    if (await x.exists()) await x.delete();
-  }
+  static Future<void> supprimerFichier(Fichier f) => Medias.supprimer(f.path);
 
-  /// Copie une photo prise dans le dossier de l'appli et renvoie son chemin.
-  static Future<String> keepPhoto(String path) async {
-    final dest = '$photosDir/${newId()}.jpg';
-    await File(path).copy(dest);
-    return dest;
-  }
+  static Future<String> keepPhoto(String path) async => await Medias.convertir(path) ?? path;
 }

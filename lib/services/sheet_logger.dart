@@ -1,17 +1,20 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 import 'conso.dart';
+import 'plateforme/stockage.dart';
+import 'serveur.dart';
 import 'settings.dart';
-import 'store.dart';
 
 /// Envoie chaque échange vers une Google Sheet (via un script Apps Script).
 /// Si l'envoi échoue (pas de réseau…), l'échange est gardé dans une file
-/// sur le téléphone et renvoyé plus tard.
+/// et renvoyé plus tard. Avec un code d'accès, l'envoi passe par le serveur
+/// (l'adresse du script reste alors secrète, même pour la version web).
 class SheetLogger {
-  static File get _queueFile => File('${Store.rootDir}/logs_en_attente.jsonl');
+  static const _file = 'logs_en_attente.jsonl';
+
+  static bool get _actif => Serveur.actif || Settings.instance.sheetUrl.isNotEmpty;
 
   static Future<void> log({
     required String type, // écrit | vocal | cours
@@ -44,19 +47,20 @@ class SheetLogger {
       'cout_jour_usd': double.parse((await Conso.aujourdhui()).toStringAsFixed(4)), // cumul du jour sur le téléphone
     };
     // Copie locale systématique (journal complet sur le téléphone).
-    await File('${Store.rootDir}/journal.jsonl').writeAsString('${jsonEncode(row)}\n', mode: FileMode.append);
-    if (Settings.instance.sheetUrl.isEmpty) return;
+    await stockage.ajouterTexte('journal.jsonl', '${jsonEncode(row)}\n');
+    if (!_actif) return;
     if (!await _send([row])) {
-      await _queueFile.writeAsString('${jsonEncode(row)}\n', mode: FileMode.append);
+      await stockage.ajouterTexte(_file, '${jsonEncode(row)}\n');
     }
   }
 
   /// Renvoie les échanges en attente (appelé au démarrage).
   static Future<void> flush() async {
-    if (Settings.instance.sheetUrl.isEmpty || !await _queueFile.exists()) return;
-    final rows = (await _queueFile.readAsLines()).where((l) => l.trim().isNotEmpty).map(jsonDecode).toList();
+    final t = await stockage.lireTexte(_file);
+    if (!_actif || t == null) return;
+    final rows = t.split('\n').where((l) => l.trim().isNotEmpty).map(jsonDecode).toList();
     if (rows.isEmpty) return;
-    if (await _send(rows)) await _queueFile.delete();
+    if (await _send(rows)) await stockage.supprimer(_file);
   }
 
   /// Envoie une ligne de test. Renvoie true si la Sheet l'a reçue.
@@ -75,6 +79,7 @@ class SheetLogger {
       ]);
 
   static Future<bool> _send(List<dynamic> rows) async {
+    if (Serveur.actif) return Serveur.journal(rows);
     try {
       // Apps Script répond par une redirection (302) une fois la ligne écrite.
       final res = await http

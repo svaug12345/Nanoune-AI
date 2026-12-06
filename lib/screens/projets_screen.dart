@@ -264,7 +264,7 @@ class _ProjetScreenState extends State<ProjetScreen> {
     List<Fichier> choisis;
     try {
       if (source == 'fichiers') {
-        choisis = await Fichiers.choisir();
+        choisis = await Fichiers.choisir(onSouci: _message);
       } else {
         final photos = source == 'camera' ? await prendrePhoto(context) : await choisirPhotos(context);
         choisis = [

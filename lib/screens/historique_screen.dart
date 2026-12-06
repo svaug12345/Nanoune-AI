@@ -5,6 +5,7 @@ import '../theme/sv_theme.dart';
 import '../main.dart';
 import '../services/chat_controller.dart';
 import '../services/store.dart';
+import '../services/synchro.dart';
 import '../widgets/messages.dart';
 import 'cours_screen.dart';
 
@@ -20,7 +21,14 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
   @override
   void initState() {
     super.initState();
+    Synchro.instance.addListener(_load); // nouveautés venues d'un autre appareil
     _load();
+  }
+
+  @override
+  void dispose() {
+    Synchro.instance.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {

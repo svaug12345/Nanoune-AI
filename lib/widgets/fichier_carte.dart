@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../services/medias.dart';
+import '../services/plateforme/stockage.dart';
+
 import '../services/store.dart';
 import '../theme/sv_theme.dart';
 
@@ -9,6 +12,20 @@ IconData iconeFichier(Fichier f) {
   if (f.estPdf) return Icons.picture_as_pdf_outlined;
   if (f.estImage) return Icons.image_outlined;
   return Icons.description_outlined;
+}
+
+/// Ouvre le fichier avec une appli du téléphone (lecteur PDF…) : on le recopie
+/// d'abord dans un fichier temporaire. Sur le web, rien à ouvrir pour l'instant.
+Future<void> _ouvrir(BuildContext context, Fichier f) async {
+  final octets = await Medias.lire(f.path);
+  if (octets == null) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('« ${f.nom} » est introuvable.')));
+    }
+    return;
+  }
+  final chemin = await stockage.fichierTemporaire(f.nom, octets);
+  if (chemin != null) await OpenFilex.open(chemin);
 }
 
 /// Petite carte d'un fichier joint, comme dans la zone de saisie de Claude :
@@ -32,7 +49,7 @@ class FichierCarte extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: sv.line)),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () => OpenFilex.open(f.path),
+            onTap: () => _ouvrir(context, f),
             child: SizedBox(
               width: largeur,
               height: 64,

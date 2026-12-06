@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/store.dart';
 import '../theme/sv_theme.dart';
 import 'fichier_carte.dart';
+import 'media_image.dart';
 import 'matrix.dart';
 
 /// Les messages de conversation, partagés entre l'écrit et l'oral.
@@ -36,7 +36,7 @@ class MessageUser extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 6),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.file(File(p), height: 150, fit: BoxFit.cover),
+                  child: MediaImage(p, height: 150),
                 ),
               ),
             for (final f in fichiers) FichierCarte(fichier: f, largeur: 220),

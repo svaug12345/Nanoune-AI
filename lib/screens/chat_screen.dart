@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../services/chat_controller.dart';
@@ -5,6 +6,7 @@ import '../services/fichiers.dart';
 import '../services/mise_a_jour.dart';
 import '../services/settings.dart';
 import '../services/store.dart';
+import '../services/synchro.dart';
 import '../theme/sv_theme.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/fichier_carte.dart';
@@ -39,7 +41,8 @@ class _ChatScreenState extends State<ChatScreen> {
     Settings.instance.addListener(_refresh);
     input.addListener(_refresh);
     // Une fois par lancement : y a-t-il une nouvelle version sur GitHub ?
-    if (!_majVerifiee) {
+    // (Pas sur le web : la page est toujours à jour.)
+    if (!_majVerifiee && !kIsWeb) {
       _majVerifiee = true;
       Future.delayed(const Duration(seconds: 2), () {
         if (mounted) MiseAJour.verifierAuLancement(context);
@@ -116,19 +119,12 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  /// Sélecteur de fichiers d'Android : on garde ceux que Claude sait lire.
+  /// Sélecteur de fichiers : seuls ceux que Claude sait lire sont gardés
+  /// (les autres affichent un message expliquant pourquoi).
   Future<void> _fichiers() async {
     try {
-      final choisis = await Fichiers.choisir();
-      for (final f in choisis) {
-        final souci = Fichiers.probleme(f);
-        if (souci != null) {
-          _message(souci);
-        } else {
-          fichiers.add(f);
-        }
-      }
-      setState(() {});
+      final choisis = await Fichiers.choisir(onSouci: _message);
+      setState(() => fichiers.addAll(choisis));
     } catch (e) {
       _message('Impossible d\'ouvrir le fichier : $e');
     }
@@ -201,6 +197,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
     return Scaffold(
       drawer: const AppDrawer(),
+      // Ouvrir le menu relance une synchro : les conversations faites ailleurs apparaissent.
+      onDrawerChanged: (ouvert) {
+        if (ouvert) Synchro.instance.synchroniser();
+      },
       appBar: AppBar(
         leading: Builder(
           builder: (c) => IconButton(icon: const Icon(Icons.menu_rounded), onPressed: () => Scaffold.of(c).openDrawer()),

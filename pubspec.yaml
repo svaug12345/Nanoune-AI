@@ -1,7 +1,7 @@
 name: nanoun_ai
 description: "A new Flutter project."
 publish_to: 'none'
-version: 1.6.0+8
+version: 1.7.0+9
 
 environment:
   sdk: ^3.13.7
@@ -21,6 +21,9 @@ dependencies:
   package_info_plus: ^10.2.2
   open_filex: ^5.0.0
   flutter_svg: ^2.5.1
+  # 1.7.0 : choix de fichiers (téléphone + web) et réponses en flux dans le navigateur.
+  file_picker: ^10.0.0
+  fetch_client: ^1.1.0
 
 dev_dependencies:
   flutter_launcher_icons: ^0.14.4

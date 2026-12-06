@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -11,6 +10,7 @@ import '../services/claude.dart';
 import '../services/prompts.dart';
 import '../services/sheet_logger.dart';
 import '../services/store.dart';
+import '../widgets/media_image.dart';
 import '../widgets/photo_picker.dart';
 import 'voice_screen.dart';
 
@@ -300,10 +300,10 @@ class CoursDetail extends StatelessWidget {
                       onTap: () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => Scaffold(
                           appBar: AppBar(),
-                          body: InteractiveViewer(child: Center(child: Image.file(File(p)))),
+                          body: InteractiveViewer(child: Center(child: MediaImage(p, fit: BoxFit.contain))),
                         ),
                       )),
-                      child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(p), height: 120)),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(10), child: MediaImage(p, height: 120, width: 90)),
                     ),
                   ),
               ]),

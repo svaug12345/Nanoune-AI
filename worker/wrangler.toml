@@ -1,0 +1,18 @@
+# Serveur de Nanoune AI (Cloudflare Worker). Déployé par .github/workflows/worker.yml.
+# Adresse : https://nanoune-ai.<ton-sous-domaine>.workers.dev
+name = "nanoune-ai"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Dépense maximale par jour en dollars, téléphone + web confondus (0 = aucune limite).
+PLAFOND_JOUR = "1.5"
+
+# Le « coffre » : un Durable Object avec sa base SQLite (inclus dans l'offre gratuite).
+[[durable_objects.bindings]]
+name = "COFFRE"
+class_name = "Coffre"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Coffre"]
