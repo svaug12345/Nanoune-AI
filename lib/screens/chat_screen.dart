@@ -1,8 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../services/chat_controller.dart';
 import '../services/fichiers.dart';
+import '../services/medias.dart';
+import '../services/plateforme/outils.dart';
 import '../services/mise_a_jour.dart';
 import '../services/settings.dart';
 import '../services/store.dart';
@@ -37,6 +41,9 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    // Web : Ctrl+V d'une image ou d'un fichier (capture d'écran…) → pièce jointe.
+    ecouterCollage(_colle);
+    retirerChargement();
     ctrl.addListener(_changed);
     Settings.instance.addListener(_refresh);
     input.addListener(_refresh);
@@ -54,6 +61,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    arreterCollage();
     ctrl.removeListener(_changed);
     Settings.instance.removeListener(_refresh);
     input.dispose();
@@ -97,6 +105,19 @@ class _ChatScreenState extends State<ChatScreen> {
       fichiers.clear();
     });
     await ctrl.envoyer(text, photos: ph, fichiers: fi);
+  }
+
+  /// Menu latéral affiché en permanence sur grand écran (on peut le replier, comme dans Claude).
+  bool _menuVisible = true;
+
+  /// Une image ou un fichier collé avec Ctrl+V devient une pièce jointe.
+  Future<void> _colle(Uint8List octets, String mime, String nom) async {
+    final type = mime.isNotEmpty ? mime : Fichiers.typeDe(nom);
+    final essai = Fichier(path: '', nom: nom, mime: type, taille: octets.length);
+    final souci = Fichiers.probleme(essai);
+    if (souci != null) return _message(souci);
+    final ref = await Medias.ajouter(octets, mime: type);
+    if (mounted) setState(() => fichiers.add(Fichier(path: ref, nom: nom, mime: type, taille: octets.length)));
   }
 
   void _message(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -190,21 +211,141 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
 
+  List<Widget> _suggestions() => [
+        _Suggestion('🎙️', 'Parler au prof', _voice),
+        _Suggestion('🎤', 'Oral du brevet', () => _push(const BrevetScreen(onglet: 1))),
+        _Suggestion('🌍', 'Langues', () => _push(const LanguesScreen())),
+        _Suggestion('🎓', 'Réviser le brevet', () => _push(const BrevetScreen())),
+        _Suggestion('📸', 'Photo d\'un exercice', _photo),
+        _Suggestion('🧠', 'Réviser un cours', () => _push(const ReviserScreen())),
+        _Suggestion('🎨', 'Fais-moi un schéma', () {
+          input.text = 'Fais-moi un schéma pour comprendre ';
+          focus.requestFocus();
+        }),
+        _Suggestion('💡', 'Explique-moi…', () {
+          input.text = 'Explique-moi ';
+          focus.requestFocus();
+        }),
+      ];
+
+  Widget _composer() => _Composer(
+        input: input,
+        focus: focus,
+        photos: photos,
+        fichiers: fichiers,
+        cours: ctrl.cours,
+        projet: ctrl.projet,
+        busy: ctrl.busy,
+        onPlus: _menuPlus,
+        onRemovePhoto: (p) => setState(() => photos.remove(p)),
+        onRemoveFichier: (f) => setState(() => fichiers.remove(f)),
+        onRemoveCours: (c) => ctrl.choisirCours(ctrl.cours.where((x) => x.id != c.id).toList()),
+        onProjet: () => choisirProjetPourConversation(context),
+        onSend: _send,
+        onVoice: _voice,
+      );
+
+  /// Largeur maximale de la colonne de discussion (comme Claude sur ordinateur).
+  static const _largeurColonne = 780.0;
+
+  Widget _colonne(Widget enfant) => Center(
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: _largeurColonne), child: enfant),
+      );
+
   @override
   Widget build(BuildContext context) {
     final msgs = ctrl.conv?.messages.where((m) => m.role != 'system').toList() ?? [];
     final vide = msgs.isEmpty && !ctrl.busy;
+    // Grand écran (ordinateur, tablette en paysage) : menu fixe à gauche, colonne centrée.
+    final large = MediaQuery.sizeOf(context).width >= 900;
+    final accueil = _Accueil(
+      prenom: Settings.instance.prenom,
+      avecCours: ctrl.cours.isNotEmpty,
+      projet: ctrl.projet?.nom,
+      fond: !large,
+    );
 
-    return Scaffold(
-      drawer: const AppDrawer(),
+    final Widget corps;
+    if (vide && large) {
+      // Nouvelle conversation sur ordinateur : salutation, zone de saisie et suggestions
+      // au milieu de l'écran, comme la page d'accueil de Claude.
+      corps = Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: _colonne(Column(mainAxisSize: MainAxisSize.min, children: [
+            accueil,
+            const SizedBox(height: 8),
+            _composer(),
+            const SizedBox(height: 8),
+            Wrap(alignment: WrapAlignment.center, runSpacing: 8, children: _suggestions()),
+          ])),
+        ),
+      );
+    } else {
+      corps = Column(children: [
+        Expanded(
+          child: vide
+              ? accueil
+              // SelectionArea : on peut sélectionner le texte des messages à la souris
+              // et le copier avec Ctrl+C (ou un appui long sur téléphone).
+              : SelectionArea(
+                  child: LayoutBuilder(
+                    builder: (context, c) => ListView(
+                      controller: scroll,
+                      // Marges calculées pour centrer une colonne de 780 px max.
+                      padding: EdgeInsets.fromLTRB(
+                        ((c.maxWidth - _largeurColonne) / 2).clamp(16, double.infinity),
+                        8,
+                        ((c.maxWidth - _largeurColonne) / 2).clamp(16, double.infinity),
+                        24,
+                      ),
+                      children: [
+                        for (var i = 0; i < msgs.length; i++)
+                          msgs[i].role == 'user'
+                              ? MessageUser(text: msgs[i].displayText, images: msgs[i].images, fichiers: msgs[i].fichiers)
+                              : MessageIA(
+                                  text: msgs[i].displayText,
+                                  dernier: i == msgs.length - 1 && !ctrl.busy,
+                                  onRetry: ctrl.relancer,
+                                ),
+                        if (ctrl.busy) MessageIA(text: ctrl.streaming, enCours: true),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
+        if (vide)
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: _suggestions(),
+            ),
+          ),
+        _colonne(_composer()),
+      ]);
+    }
+
+    final page = Scaffold(
+      drawer: large ? null : const AppDrawer(),
       // Ouvrir le menu relance une synchro : les conversations faites ailleurs apparaissent.
       onDrawerChanged: (ouvert) {
         if (ouvert) Synchro.instance.synchroniser();
       },
       appBar: AppBar(
-        leading: Builder(
-          builder: (c) => IconButton(icon: const Icon(Icons.menu_rounded), onPressed: () => Scaffold.of(c).openDrawer()),
-        ),
+        leading: large
+            ? IconButton(
+                tooltip: _menuVisible ? 'Masquer le menu' : 'Afficher le menu',
+                icon: const Icon(Icons.view_sidebar_outlined),
+                onPressed: () {
+                  setState(() => _menuVisible = !_menuVisible);
+                  if (_menuVisible) Synchro.instance.synchroniser();
+                },
+              )
+            : Builder(
+                builder: (c) => IconButton(icon: const Icon(Icons.menu_rounded), onPressed: () => Scaffold.of(c).openDrawer()),
+              ),
         centerTitle: true,
         title: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(vide ? 'Nanoune AI' : (ctrl.conv?.titre ?? 'Nanoune AI'),
@@ -223,68 +364,10 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ],
       ),
-      body: Column(children: [
-        Expanded(
-          child: vide
-              ? _Accueil(prenom: Settings.instance.prenom, avecCours: ctrl.cours.isNotEmpty, projet: ctrl.projet?.nom)
-              : ListView(
-                  controller: scroll,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  children: [
-                    for (var i = 0; i < msgs.length; i++)
-                      msgs[i].role == 'user'
-                          ? MessageUser(text: msgs[i].displayText, images: msgs[i].images, fichiers: msgs[i].fichiers)
-                          : MessageIA(
-                              text: msgs[i].displayText,
-                              dernier: i == msgs.length - 1 && !ctrl.busy,
-                              onRetry: ctrl.relancer,
-                            ),
-                    if (ctrl.busy) MessageIA(text: ctrl.streaming, enCours: true),
-                  ],
-                ),
-        ),
-        if (vide)
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                _Suggestion('🎙️', 'Parler au prof', _voice),
-                _Suggestion('🎤', 'Oral du brevet', () => _push(const BrevetScreen(onglet: 1))),
-                _Suggestion('🌍', 'Langues', () => _push(const LanguesScreen())),
-                _Suggestion('🎓', 'Réviser le brevet', () => _push(const BrevetScreen())),
-                _Suggestion('📸', 'Photo d\'un exercice', _photo),
-                _Suggestion('🧠', 'Réviser un cours', () => _push(const ReviserScreen())),
-                _Suggestion('🎨', 'Fais-moi un schéma', () {
-                  input.text = 'Fais-moi un schéma pour comprendre ';
-                  focus.requestFocus();
-                }),
-                _Suggestion('💡', 'Explique-moi…', () {
-                  input.text = 'Explique-moi ';
-                  focus.requestFocus();
-                }),
-              ],
-            ),
-          ),
-        _Composer(
-          input: input,
-          focus: focus,
-          photos: photos,
-          fichiers: fichiers,
-          cours: ctrl.cours,
-          projet: ctrl.projet,
-          busy: ctrl.busy,
-          onPlus: _menuPlus,
-          onRemovePhoto: (p) => setState(() => photos.remove(p)),
-          onRemoveFichier: (f) => setState(() => fichiers.remove(f)),
-          onRemoveCours: (c) => ctrl.choisirCours(ctrl.cours.where((x) => x.id != c.id).toList()),
-          onProjet: () => choisirProjetPourConversation(context),
-          onSend: _send,
-          onVoice: _voice,
-        ),
-      ]),
+      body: corps,
     );
+    if (!large || !_menuVisible) return page;
+    return Row(children: [const AppDrawer(permanent: true), Expanded(child: page)]);
   }
 }
 
@@ -300,13 +383,14 @@ class _Accueil extends StatelessWidget {
   final String prenom;
   final bool avecCours;
   final String? projet;
-  const _Accueil({required this.prenom, required this.avecCours, this.projet});
+  final bool fond; // pluie « Matrix » en fond (pas sur le web : elle ralentit la page)
+  const _Accueil({required this.prenom, required this.avecCours, this.projet, this.fond = true});
 
   @override
   Widget build(BuildContext context) {
     final sv = context.sv;
     return Stack(children: [
-      const Positioned.fill(child: MatrixRain(opacity: 0.07, fontSize: 14, speed: 6)),
+      if (fond && !kIsWeb) const Positioned.fill(child: MatrixRain(opacity: 0.07, fontSize: 14, speed: 6)),
       Center(
         child: Padding(
           padding: const EdgeInsets.all(28),

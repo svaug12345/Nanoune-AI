@@ -17,11 +17,20 @@ import 'matrix.dart';
 
 /// Menu latéral, comme dans l'appli Claude : nouvelle conversation,
 /// rubriques, conversations récentes, profil en bas.
+/// Le menu latéral, comme dans Claude.
+/// - téléphone : un tiroir qui s'ouvre avec ☰ ;
+/// - ordinateur (`permanent`) : une colonne toujours visible à gauche.
 class AppDrawer extends StatelessWidget {
-  const AppDrawer({super.key});
+  final bool permanent;
+  const AppDrawer({super.key, this.permanent = false});
+
+  /// Ferme le tiroir (rien à fermer quand le menu est permanent).
+  void _fermer(BuildContext context) {
+    if (!permanent) Navigator.of(context).pop();
+  }
 
   void _ouvrir(BuildContext context, Widget page) {
-    Navigator.of(context).pop(); // ferme le menu
+    _fermer(context);
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
@@ -30,10 +39,7 @@ class AppDrawer extends StatelessWidget {
     final sv = context.sv;
     final s = Settings.instance;
     final ctrl = ChatController.instance;
-    return Drawer(
-      backgroundColor: sv.surfaceRaised,
-      shape: const RoundedRectangleBorder(),
-      child: SafeArea(
+    final contenu = SafeArea(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
@@ -50,7 +56,7 @@ class AppDrawer extends StatelessWidget {
               style: FilledButton.styleFrom(backgroundColor: sv.tealSoft, foregroundColor: sv.ink, alignment: Alignment.centerLeft),
               onPressed: () {
                 ctrl.nouvelle();
-                Navigator.of(context).pop();
+                _fermer(context);
               },
               icon: const Icon(Icons.edit_square, size: 20),
               label: const Text('NOUVELLE CONVERSATION'),
@@ -95,7 +101,7 @@ class AppDrawer extends StatelessWidget {
                       minLeadingWidth: 18,
                       title: Text(c.titre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
                       onTap: () async {
-                        Navigator.of(context).pop();
+                        _fermer(context);
                         if (c.vocal) {
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => TranscriptScreen(conv: c)));
                         } else {
@@ -122,13 +128,24 @@ class AppDrawer extends StatelessWidget {
               child: Text(s.prenom.isEmpty ? '?' : s.prenom[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
             title: Text(s.prenom, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(s.profil.isEmpty ? 'Élève de 3e' : s.profil, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: s.profil.isEmpty ? null : Text(s.profil, maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: const Icon(Icons.settings_outlined),
             onTap: () => _ouvrir(context, const SettingsScreen()),
           ),
         ]),
-      ),
     );
+    if (permanent) {
+      // Material : nécessaire aux ListTile (effet d'appui) hors d'un Drawer.
+      return Material(
+        color: sv.surfaceRaised,
+        child: Container(
+          width: 280,
+          decoration: BoxDecoration(border: Border(right: BorderSide(color: sv.line))),
+          child: contenu,
+        ),
+      );
+    }
+    return Drawer(backgroundColor: sv.surfaceRaised, shape: const RoundedRectangleBorder(), child: contenu);
   }
 }
 

@@ -198,19 +198,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     const titre = TextStyle(fontWeight: FontWeight.w700, fontSize: 16);
     return Scaffold(
-      appBar: AppBar(title: Text(widget.firstLaunch ? '👋 Bienvenue' : '⚙️ Réglages')),
-      body: ListView(
+      appBar: widget.firstLaunch ? null : AppBar(title: const Text('Réglages')),
+      body: widget.firstLaunch
+          ? _connexion(context)
+          : Center(
+              // Sur ordinateur, une colonne de lecture confortable au lieu de toute la largeur.
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: ListView(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewPadding.bottom),
         children: [
-          if (widget.firstLaunch)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 16),
-              child: Text('Avant de commencer, tape le code d\'accès que papa t\'a donné. Il reste sur cet appareil.'),
+          // Avec un code d'accès, le prénom vient du compte : rien à demander.
+          if (s.code.isEmpty) ...[
+            const Text('L\'élève', style: titre),
+            const SizedBox(height: 8),
+            _field(prenom, 'Prénom'),
+            _field(profil, 'Profil', hint: 'ex. élève de 4e, aime les exemples concrets', lines: 2),
+          ] else
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('Connecté en tant que ${s.prenom}', style: titre),
             ),
-          const Text('L\'élève', style: titre),
-          const SizedBox(height: 8),
-          _field(prenom, 'Prénom'),
-          _field(profil, 'Profil', hint: 'ex. élève de 4e, aime les exemples concrets', lines: 2),
           // Les connexions (clé Claude, agent vocal, journal) sont masquées :
           // repliées une fois réglées, et jamais affichées en clair.
           Theme(
@@ -268,14 +276,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ],
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: _testSheet,
-                    icon: const Icon(Icons.send),
-                    label: const Text('Tester l\'envoi vers le journal'),
-                  ),
-                ),
               ],
             ),
           ),
@@ -299,6 +299,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: chercheMaj ? null : _verifierMaj,
             ),
         ],
+                ),
+              ),
+            ),
+    );
+  }
+
+  /// Écran de connexion (premier lancement) : juste le code, au centre, comme une page de connexion.
+  Widget _connexion(BuildContext context) {
+    final sv = context.sv;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Center(child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/logo.png', width: 64))),
+            const SizedBox(height: 20),
+            Text('Nanoune AI',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: sv.ink)),
+            const SizedBox(height: 8),
+            Text('Tape ton code d\'accès pour retrouver tes conversations.',
+                textAlign: TextAlign.center, style: TextStyle(color: sv.inkMuted, fontSize: 15)),
+            const SizedBox(height: 28),
+            TextField(
+              controller: code,
+              autofocus: true,
+              obscureText: true,
+              textInputAction: TextInputAction.go,
+              onSubmitted: (_) => _save(), // Entrée = se connecter
+              decoration: const InputDecoration(labelText: 'Code d\'accès', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _save,
+              style: FilledButton.styleFrom(backgroundColor: sv.teal, padding: const EdgeInsets.all(18)),
+              child: const Text('Se connecter'),
+            ),
+          ]),
+        ),
       ),
     );
   }
