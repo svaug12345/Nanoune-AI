@@ -24,14 +24,14 @@ async def main():
         await page.evaluate("document.querySelector('flt-semantics-placeholder')?.click()")
         await page.wait_for_timeout(1500)
         await etat(page, 'page de connexion')
-        await page.get_by_role('textbox').first.click()
+        await page.get_by_role('textbox', name="Code d'accès").click()
         await page.keyboard.type('test')
         await page.keyboard.press('Enter')
         await page.wait_for_timeout(5000)
         await etat(page, 'après connexion')
 
         async def envoyer(texte, avec_entree=True):
-            boite = page.get_by_role('textbox').first
+            boite = page.get_by_role('textbox').last
             await boite.click()
             await page.keyboard.type(texte)
             await page.wait_for_timeout(300)
@@ -42,7 +42,7 @@ async def main():
         await etat(page, 'après le 1er message (Entrée)')
         await envoyer('Deuxième message')
         await etat(page, 'après le 2e message')
-        await page.get_by_role('button', name='Nouvelle conversation').first.click()
+        await page.get_by_role('button', name='Nouvelle conversation').last.click()
         await page.wait_for_timeout(1500)
         await etat(page, 'nouvelle conversation')
         await envoyer('Premier message bis')
