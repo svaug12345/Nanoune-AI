@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'fichiers.dart';
 import 'settings.dart';
 import 'store.dart';
 
@@ -70,7 +71,14 @@ class Claude {
         'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(await f.readAsBytes())},
       });
     }
+    // Fichiers joints (PDF, textes, images) : avant le texte, comme le conseille la doc de Claude.
+    for (final f in m.fichiers) {
+      final b = await Fichiers.bloc(f);
+      if (b != null) blocks.add(b);
+    }
     if (m.text.trim().isNotEmpty) blocks.add({'type': 'text', 'text': m.text.trim()});
+    // L'API refuse un message vide (ex. fichier supprimé du téléphone entre-temps).
+    if (blocks.isEmpty) blocks.add({'type': 'text', 'text': '(fichier indisponible)'});
     return {'role': 'user', 'content': blocks};
   }
 
@@ -80,10 +88,29 @@ class Claude {
     required List<Msg> messages,
     required void Function(String delta) onText,
     String effort = 'medium',
+    List<Fichier> joints = const [],
+    String jointsTitre = '',
   }) async {
     final apiMessages = <Map<String, dynamic>>[];
     for (final m in messages) {
       apiMessages.add(await toApi(m));
+    }
+    // Fichiers du projet : glissés au tout début du premier message de Nanon.
+    // Ils restent au même endroit à chaque tour, donc l'API les garde en cache
+    // (on ne les repaie pas plein pot à chaque question).
+    if (joints.isNotEmpty) {
+      final blocs = <Map<String, dynamic>>[];
+      for (final f in joints) {
+        final b = await Fichiers.bloc(f);
+        if (b != null) blocs.add(b);
+      }
+      final premier = apiMessages.indexWhere((m) => m['role'] == 'user' && m['content'] is List);
+      if (blocs.isNotEmpty && premier >= 0) {
+        (apiMessages[premier]['content'] as List).insertAll(0, [
+          {'type': 'text', 'text': jointsTitre},
+          ...blocs,
+        ]);
+      }
     }
     final body = {
       'model': Settings.instance.model,

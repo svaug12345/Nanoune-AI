@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../screens/brevet_screen.dart';
 import '../screens/langues_screen.dart';
+import '../screens/projets_screen.dart';
 import '../screens/cours_screen.dart';
 import '../screens/historique_screen.dart';
 import '../screens/reviser_screen.dart';
@@ -55,10 +56,11 @@ class AppDrawer extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
+          _Item(icon: Icons.folder_outlined, label: 'Projets', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const ProjetsScreen())),
           _Item(icon: Icons.menu_book_outlined, label: 'Mes cours', onTap: () => _ouvrir(context, const CoursScreen())),
           _Item(icon: Icons.psychology_outlined, label: 'Réviser', onTap: () => _ouvrir(context, const ReviserScreen())),
           _Item(icon: Icons.school_outlined, label: 'Brevet', onTap: () => _ouvrir(context, const BrevetScreen())),
-          _Item(icon: Icons.translate, label: 'Langues', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const LanguesScreen())),
+          _Item(icon: Icons.translate, label: 'Langues', onTap: () => _ouvrir(context, const LanguesScreen())),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
             child: Text('Récents', style: Theme.of(context).textTheme.bodySmall),
@@ -83,7 +85,9 @@ class AppDrawer extends StatelessWidget {
                       selected: ctrl.conv?.id == c.id,
                       selectedTileColor: sv.tealSoft.withValues(alpha: 0.5),
                       selectedColor: sv.ink,
-                      leading: c.vocal ? Icon(Icons.graphic_eq, size: 18, color: sv.accent) : null,
+                      leading: c.vocal
+                          ? Icon(Icons.graphic_eq, size: 18, color: sv.accent)
+                          : (c.projetId != null ? Icon(Icons.folder_outlined, size: 18, color: sv.inkMuted) : null),
                       minLeadingWidth: 18,
                       title: Text(c.titre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
                       onTap: () async {

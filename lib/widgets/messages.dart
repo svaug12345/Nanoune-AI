@@ -6,14 +6,17 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../services/store.dart';
 import '../theme/sv_theme.dart';
+import 'fichier_carte.dart';
 import 'matrix.dart';
 
 /// Les messages de conversation, partagés entre l'écrit et l'oral.
 class MessageUser extends StatelessWidget {
   final String text;
   final List<String> images;
-  const MessageUser({super.key, required this.text, this.images = const []});
+  final List<Fichier> fichiers;
+  const MessageUser({super.key, required this.text, this.images = const [], this.fichiers = const []});
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +39,7 @@ class MessageUser extends StatelessWidget {
                   child: Image.file(File(p), height: 150, fit: BoxFit.cover),
                 ),
               ),
+            for (final f in fichiers) FichierCarte(fichier: f, largeur: 220),
             if (text.isNotEmpty) SelectableText(text, style: TextStyle(color: sv.ink, fontSize: 16, height: 1.4)),
           ],
         ),

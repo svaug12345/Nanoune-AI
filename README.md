@@ -4,11 +4,14 @@ Appli Android (Flutter) pour prendre ses cours en photo, poser ses questions et 
 
 ## Ce que fait l'appli
 
-L'écran principal ressemble à l'appli Claude : une conversation, un menu latéral (☰) avec les rubriques et les conversations récentes, et un sélecteur de modèle en haut.
+L'écran principal ressemble à l'appli Claude : une conversation, un menu latéral (☰) avec les rubriques et les conversations récentes, et la même zone de saisie que Claude (sans choix du modèle : toujours Claude Opus 5.5) : **[+]** pour ajouter, **🎙️** pour parler au prof, **↑** pour envoyer.
+
+Le **[+]** ouvre : Appareil photo, Photos, Fichiers (PDF, textes, images), Projet (ranger la conversation dans un projet) et Mes cours.
 
 | Rubrique | Fonction |
 |---|---|
 | 💬 **Conversation** | Questions écrites et photos d'exercices, avec Claude. Bouton micro pour parler à voix haute avec l'agent ElevenLabs. |
+| 📁 **Projets** | Comme dans Claude : des conversations regroupées, avec des **instructions** et des **fichiers** que l'IA a toujours sous les yeux (exposé, oral du brevet, chapitre…). |
 | 📚 **Mes cours** | Photographier les pages d'un cours. Claude les retranscrit, trouve le titre et la matière, et fait un résumé. |
 | 🧠 **Réviser** | Choisir des cours, puis : interrogation orale, explication, fiche, quiz, flashcards ou pièges fréquents. |
 | 🎓 **Brevet** | Épreuves écrites (sujet blanc noté, exercice type, questions flash, méthode, interro orale) et **simulation de l'oral** avec un jury vocal, qui finit par un retour et une note estimée sur 20. |
@@ -57,7 +60,9 @@ lib/
   services/claude.dart       appels à l'API Claude (streaming, lecture des cours)
   services/prompts.dart      consignes du prof et façons de réviser
   services/sheet_logger.dart envoi des logs vers la Google Sheet
-  services/store.dart        cours et conversations stockés sur le téléphone
+  services/store.dart        cours, conversations, projets et fichiers stockés sur le téléphone
+  services/fichiers.dart     choix de fichiers (canal Android) et envoi à Claude (PDF, texte, image)
+  screens/projets_screen.dart projets : instructions, fichiers, conversations
   screens/voice_screen.dart  mode vocal (agent ElevenLabs)
   screens/brevet_screen.dart rubrique Brevet (écrits, oral)
   services/programme.dart    programme de 3e embarqué

@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../services/chat_controller.dart';
+import '../services/fichiers.dart';
 import '../services/mise_a_jour.dart';
 import '../services/settings.dart';
+import '../services/store.dart';
 import '../theme/sv_theme.dart';
 import '../widgets/app_drawer.dart';
+import '../widgets/fichier_carte.dart';
 import '../widgets/matrix.dart';
 import '../widgets/messages.dart';
 import '../widgets/photo_picker.dart';
 import 'brevet_screen.dart';
 import 'langues_screen.dart';
+import 'projets_screen.dart';
 import 'reviser_screen.dart';
 import 'voice_screen.dart';
 
@@ -26,6 +30,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final scroll = ScrollController();
   final focus = FocusNode();
   final photos = <String>[];
+  final fichiers = <Fichier>[]; // PDF, textes… en attente d'envoi
 
   @override
   void initState() {
@@ -80,11 +85,101 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _send() async {
     final text = input.text;
     final ph = List.of(photos);
-    if (text.trim().isEmpty && ph.isEmpty) return;
+    final fi = List.of(fichiers);
+    if (text.trim().isEmpty && ph.isEmpty && fi.isEmpty) return;
     input.clear();
     _forcerBas = true;
-    setState(photos.clear);
-    await ctrl.envoyer(text, photos: ph);
+    setState(() {
+      photos.clear();
+      fichiers.clear();
+    });
+    await ctrl.envoyer(text, photos: ph, fichiers: fi);
+  }
+
+  void _message(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+
+  /// Menu « + » (comme dans Claude) : appareil photo, photos, fichiers, projet, cours.
+  Future<void> _menuPlus(String choix) async {
+    switch (choix) {
+      case 'camera':
+        final prise = await prendrePhoto(context);
+        if (prise.isNotEmpty) setState(() => photos.addAll(prise));
+      case 'photos':
+        final galerie = await choisirPhotos(context);
+        if (galerie.isNotEmpty) setState(() => photos.addAll(galerie));
+      case 'fichiers':
+        await _fichiers();
+      case 'projet':
+        await choisirProjetPourConversation(context);
+      case 'cours':
+        await _choisirCours();
+    }
+  }
+
+  /// Sélecteur de fichiers d'Android : on garde ceux que Claude sait lire.
+  Future<void> _fichiers() async {
+    try {
+      final choisis = await Fichiers.choisir();
+      for (final f in choisis) {
+        final souci = Fichiers.probleme(f);
+        if (souci != null) {
+          _message(souci);
+        } else {
+          fichiers.add(f);
+        }
+      }
+      setState(() {});
+    } catch (e) {
+      _message('Impossible d\'ouvrir le fichier : $e');
+    }
+  }
+
+  /// Choisir les cours (de « Mes cours ») sur lesquels porte la conversation.
+  Future<void> _choisirCours() async {
+    final tous = await Store.listCours();
+    if (!mounted) return;
+    if (tous.isEmpty) {
+      _message('Ajoute d\'abord un cours dans « Mes cours » 📸');
+      return;
+    }
+    final choisis = ctrl.cours.map((c) => c.id).toSet();
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSheet) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.75),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+                child: Text('Sur quels cours on travaille ?', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              ),
+              Flexible(
+                child: ListView(shrinkWrap: true, children: [
+                  for (final x in tous)
+                    CheckboxListTile(
+                      value: choisis.contains(x.id),
+                      title: Text(x.titre, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(x.matiere),
+                      onChanged: (v) => setSheet(() => v == true ? choisis.add(x.id) : choisis.remove(x.id)),
+                    ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(c, true),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  child: const Text('VALIDER'),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (ok == true) await ctrl.choisirCours(tous.where((x) => choisis.contains(x.id)).toList());
   }
 
   Future<void> _photo() async {
@@ -111,8 +206,15 @@ class _ChatScreenState extends State<ChatScreen> {
           builder: (c) => IconButton(icon: const Icon(Icons.menu_rounded), onPressed: () => Scaffold.of(c).openDrawer()),
         ),
         centerTitle: true,
-        title: Text(vide ? 'Nanoune AI' : (ctrl.conv?.titre ?? 'Nanoune AI'),
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        title: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(vide ? 'Nanoune AI' : (ctrl.conv?.titre ?? 'Nanoune AI'),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          if (ctrl.projet != null)
+            Text(ctrl.projet!.nom,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: context.sv.inkMuted, fontWeight: FontWeight.w500)),
+        ]),
         actions: [
           IconButton(
             tooltip: 'Nouvelle conversation',
@@ -124,14 +226,14 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(children: [
         Expanded(
           child: vide
-              ? _Accueil(prenom: Settings.instance.prenom, avecCours: ctrl.cours.isNotEmpty)
+              ? _Accueil(prenom: Settings.instance.prenom, avecCours: ctrl.cours.isNotEmpty, projet: ctrl.projet?.nom)
               : ListView(
                   controller: scroll,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                   children: [
                     for (var i = 0; i < msgs.length; i++)
                       msgs[i].role == 'user'
-                          ? MessageUser(text: msgs[i].displayText, images: msgs[i].images)
+                          ? MessageUser(text: msgs[i].displayText, images: msgs[i].images, fichiers: msgs[i].fichiers)
                           : MessageIA(
                               text: msgs[i].displayText,
                               dernier: i == msgs.length - 1 && !ctrl.busy,
@@ -169,10 +271,15 @@ class _ChatScreenState extends State<ChatScreen> {
           input: input,
           focus: focus,
           photos: photos,
-          cours: ctrl.cours.map((c) => c.titre).toList(),
+          fichiers: fichiers,
+          cours: ctrl.cours,
+          projet: ctrl.projet,
           busy: ctrl.busy,
-          onPhoto: _photo,
+          onPlus: _menuPlus,
           onRemovePhoto: (p) => setState(() => photos.remove(p)),
+          onRemoveFichier: (f) => setState(() => fichiers.remove(f)),
+          onRemoveCours: (c) => ctrl.choisirCours(ctrl.cours.where((x) => x.id != c.id).toList()),
+          onProjet: () => choisirProjetPourConversation(context),
           onSend: _send,
           onVoice: _voice,
         ),
@@ -192,7 +299,8 @@ String _salut() {
 class _Accueil extends StatelessWidget {
   final String prenom;
   final bool avecCours;
-  const _Accueil({required this.prenom, required this.avecCours});
+  final String? projet;
+  const _Accueil({required this.prenom, required this.avecCours, this.projet});
 
   @override
   Widget build(BuildContext context) {
@@ -213,7 +321,9 @@ class _Accueil extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              avecCours ? 'Pose-moi tes questions sur ce cours.' : 'Qu\'est-ce qu\'on révise aujourd\'hui ?',
+              projet != null
+                  ? 'Projet « $projet » : on s\'y remet ?'
+                  : (avecCours ? 'Pose-moi tes questions sur ce cours.' : 'Qu\'est-ce qu\'on révise aujourd\'hui ?'),
               textAlign: TextAlign.center,
               style: TextStyle(color: sv.inkMuted, fontSize: 16),
             ),
@@ -241,60 +351,100 @@ class _Suggestion extends StatelessWidget {
       );
 }
 
-/// Zone de saisie arrondie, avec photo, micro et envoi.
+/// Zone de saisie, sur le modèle de l'appli Claude (sans le choix du modèle) :
+/// pièces jointes en haut, texte, puis une ligne [+] … [micro] [envoyer].
 class _Composer extends StatelessWidget {
   final TextEditingController input;
   final FocusNode focus;
   final List<String> photos;
-  final List<String> cours;
+  final List<Fichier> fichiers;
+  final List<Cours> cours;
+  final Projet? projet;
   final bool busy;
-  final VoidCallback onPhoto, onSend, onVoice;
+  final void Function(String) onPlus;
   final void Function(String) onRemovePhoto;
+  final void Function(Fichier) onRemoveFichier;
+  final void Function(Cours) onRemoveCours;
+  final VoidCallback onProjet, onSend, onVoice;
   const _Composer({
     required this.input,
     required this.focus,
     required this.photos,
+    required this.fichiers,
     required this.cours,
+    required this.projet,
     required this.busy,
-    required this.onPhoto,
+    required this.onPlus,
     required this.onRemovePhoto,
+    required this.onRemoveFichier,
+    required this.onRemoveCours,
+    required this.onProjet,
     required this.onSend,
     required this.onVoice,
   });
 
+  /// Une ligne du menu « + » : icône puis libellé.
+  PopupMenuItem<String> _item(BuildContext context, String valeur, IconData icone, String texte) => PopupMenuItem(
+        value: valeur,
+        height: 52,
+        child: Row(children: [
+          Icon(icone, size: 22, color: context.sv.ink),
+          const SizedBox(width: 16),
+          Text(texte, style: const TextStyle(fontSize: 16)),
+        ]),
+      );
+
+  /// Rond de 44 px, comme les boutons de Claude.
+  Widget _rond({required Widget child, required Color fond, Color? bord}) => Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: fond,
+          shape: BoxShape.circle,
+          border: bord == null ? null : Border.all(color: bord),
+        ),
+        child: Center(child: child),
+      );
+
   @override
   Widget build(BuildContext context) {
     final sv = context.sv;
-    final aEnvoyer = input.text.trim().isNotEmpty || photos.isNotEmpty;
+    final aEnvoyer = input.text.trim().isNotEmpty || photos.isNotEmpty || fichiers.isNotEmpty;
+    final pieces = photos.isNotEmpty || fichiers.isNotEmpty;
+    final contexte = projet != null || cours.isNotEmpty;
+
     return SafeArea(
       top: false,
       child: Container(
         margin: const EdgeInsets.fromLTRB(10, 8, 10, 10),
         decoration: BoxDecoration(
           color: sv.surfaceRaised,
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(28),
           border: Border.all(color: sv.line),
         ),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (cours.isNotEmpty)
+          // Projet et cours de la conversation : petites étiquettes.
+          if (contexte)
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-              child: Wrap(spacing: 6, runSpacing: 4, children: [
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
+                if (projet != null)
+                  _Etiquette(icone: Icons.folder_outlined, texte: projet!.nom, onTap: onProjet),
                 for (final c in cours)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: sv.tealSoft, borderRadius: BorderRadius.circular(8)),
-                    child: Text('📖 $c', style: const TextStyle(fontSize: 12.5)),
-                  ),
+                  _Etiquette(icone: Icons.menu_book_outlined, texte: c.titre, onRemove: () => onRemoveCours(c)),
               ]),
             ),
-          if (photos.isNotEmpty)
+          // Photos et fichiers en attente d'envoi.
+          if (pieces)
             SizedBox(
-              height: 76,
+              height: 84,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                children: [for (final p in photos) PhotoThumb(path: p, onRemove: () => onRemovePhoto(p))],
+                padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
+                children: [
+                  for (final p in photos) PhotoThumb(path: p, onRemove: () => onRemovePhoto(p)),
+                  for (final f in fichiers) FichierCarte(fichier: f, onRemove: () => onRemoveFichier(f)),
+                ],
               ),
             ),
           TextField(
@@ -303,47 +453,60 @@ class _Composer extends StatelessWidget {
             minLines: 1,
             maxLines: 6,
             textCapitalization: TextCapitalization.sentences,
-            style: const TextStyle(fontSize: 16),
+            style: const TextStyle(fontSize: 17),
             decoration: const InputDecoration(
               hintText: 'Écris à Nanoune AI…',
               filled: false,
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
-              contentPadding: EdgeInsets.fromLTRB(18, 14, 18, 4),
+              contentPadding: EdgeInsets.fromLTRB(20, 16, 20, 6),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
             child: Row(children: [
-              IconButton.outlined(
-                tooltip: 'Ajouter une photo',
-                onPressed: onPhoto,
-                icon: const Icon(Icons.add, size: 20),
-                style: IconButton.styleFrom(side: BorderSide(color: sv.line)),
+              // [+] : le menu d'ajout, qui s'ouvre au-dessus du bouton.
+              PopupMenuButton<String>(
+                tooltip: 'Ajouter',
+                onSelected: onPlus,
+                color: sv.surfaceRaised,
+                elevation: 6,
+                position: PopupMenuPosition.over,
+                offset: const Offset(0, -8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: BorderSide(color: sv.line)),
+                itemBuilder: (c) => [
+                  _item(c, 'camera', Icons.photo_camera_outlined, 'Appareil photo'),
+                  _item(c, 'photos', Icons.photo_outlined, 'Photos'),
+                  _item(c, 'fichiers', Icons.upload_file_outlined, 'Fichiers'),
+                  _item(c, 'projet', Icons.folder_outlined, projet == null ? 'Projet' : 'Projet : ${projet!.nom}'),
+                  const PopupMenuDivider(),
+                  _item(c, 'cours', Icons.menu_book_outlined, 'Mes cours'),
+                ],
+                child: _rond(fond: sv.surface, bord: sv.line, child: Icon(Icons.add, color: sv.ink, size: 24)),
               ),
               const Spacer(),
+              // Micro : parler à voix haute avec le prof (agent vocal).
+              IconButton(
+                tooltip: 'Parler à voix haute',
+                onPressed: busy ? null : onVoice,
+                padding: EdgeInsets.zero,
+                icon: _rond(fond: Colors.transparent, child: Icon(Icons.mic_none_rounded, color: sv.ink, size: 24)),
+              ),
+              const SizedBox(width: 6),
+              // Envoyer : rond clair avec une flèche, grisé tant qu'il n'y a rien à envoyer.
               if (busy)
-                Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: sv.accent)),
-                )
-              else if (aEnvoyer)
-                IconButton.filled(
-                  tooltip: 'Envoyer',
-                  onPressed: onSend,
-                  icon: const Icon(Icons.arrow_upward_rounded),
-                  style: IconButton.styleFrom(backgroundColor: sv.accent, foregroundColor: sv.onTeal),
+                _rond(
+                  fond: sv.ink.withValues(alpha: 0.15),
+                  child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: sv.ink)),
                 )
               else
-                FilledButton.icon(
-                  onPressed: onVoice,
-                  icon: const Icon(Icons.graphic_eq, size: 20),
-                  label: const Text('PARLER'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    shape: const StadiumBorder(),
+                GestureDetector(
+                  onTap: aEnvoyer ? onSend : null,
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 150),
+                    opacity: aEnvoyer ? 1 : 0.35,
+                    child: _rond(fond: sv.ink, child: Icon(Icons.arrow_upward_rounded, color: sv.surface, size: 24)),
                   ),
                 ),
             ]),
@@ -354,3 +517,39 @@ class _Composer extends StatelessWidget {
   }
 }
 
+/// Étiquette « projet » ou « cours » au-dessus du texte.
+class _Etiquette extends StatelessWidget {
+  final IconData icone;
+  final String texte;
+  final VoidCallback? onTap, onRemove;
+  const _Etiquette({required this.icone, required this.texte, this.onTap, this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    final sv = context.sv;
+    return Material(
+      color: sv.tealSoft,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(8, 5, onRemove == null ? 10 : 4, 5),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icone, size: 15, color: sv.ink),
+            const SizedBox(width: 5),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 200),
+              child: Text(texte, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+            ),
+            if (onRemove != null)
+              GestureDetector(
+                onTap: onRemove,
+                child: Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.close, size: 15, color: sv.inkMuted)),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
