@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
@@ -37,12 +38,14 @@ class Fichiers {
   /// Les fichiers que Claude sait lire sont enregistrés comme médias et renvoyés ;
   /// pour les autres, [onSouci] reçoit un message à afficher.
   static Future<List<Fichier>> choisir({void Function(String)? onSouci}) async {
-    final res = await FilePicker.platform.pickFiles(allowMultiple: true, withData: true);
-    if (res == null) return [];
+    // file_picker 12 : renvoie directement la liste (vide si annulé), plusieurs fichiers possibles.
+    final res = await FilePicker.pickFiles();
     final ok = <Fichier>[];
-    for (final pf in res.files) {
-      final octets = pf.bytes;
-      if (octets == null) {
+    for (final pf in res) {
+      final Uint8List octets;
+      try {
+        octets = await pf.readAsBytes();
+      } catch (_) {
         onSouci?.call('Impossible de lire « ${pf.name} ».');
         continue;
       }
