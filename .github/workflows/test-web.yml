@@ -1,0 +1,43 @@
+# Test de bout en bout de la version web, SANS appeler la vraie API Claude :
+# un faux Claude (outils_test/faux_claude.py) répond, le vrai serveur (worker/) tourne en local.
+# Se lance sur les branches « test-… ».
+name: Test web Nanoune AI
+
+on:
+  push:
+    branches: ['test-**']
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Compiler (serveur = worker local)
+        run: |
+          flutter pub get
+          flutter build web --release --base-href / --dart-define=SERVEUR=http://127.0.0.1:8787
+      - name: Lancer faux Claude, worker local et la page
+        run: |
+          python3 outils_test/faux_claude.py > /tmp/faux.log 2>&1 &
+          cd worker
+          sed -i "s#https://api.anthropic.com/v1/messages#http://127.0.0.1:8799/v1/messages#" src/index.js
+          printf 'CODE_ACCES=test\nANTHROPIC_API_KEY=x\n' > .dev.vars
+          npx -y wrangler@4 dev --port 8787 > /tmp/worker.log 2>&1 &
+          cd ../build/web && python3 -m http.server 8080 > /tmp/page.log 2>&1 &
+          sleep 25
+          curl -s http://127.0.0.1:8787/ping
+      - name: Scénario
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium > /dev/null
+          python3 outils_test/scenario.py http://127.0.0.1:8080/
+      - name: Journaux
+        if: always()
+        run: |
+          echo '--- faux Claude'; cat /tmp/faux.log
+          echo '--- worker'; tail -50 /tmp/worker.log
