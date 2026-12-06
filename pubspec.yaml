@@ -1,7 +1,7 @@
 name: nanoun_ai
 description: "A new Flutter project."
 publish_to: 'none'
-version: 1.7.2+11
+version: 1.7.3+12
 
 environment:
   sdk: ^3.13.7

@@ -9,6 +9,7 @@ import '../services/settings.dart';
 import '../theme/sv_theme.dart';
 import '../widgets/matrix.dart';
 import 'voice_screen.dart';
+import '../widgets/colonne.dart';
 
 /// Premières épreuves écrites du brevet 2027 (BO spécial n° 2 du 25/08/2026 : 24, 25 et 28 juin).
 final dateBrevet = DateTime(2027, 6, 24);
@@ -91,13 +92,16 @@ class BrevetScreen extends StatelessWidget {
         appBar: AppBar(
           title: const Text('Brevet'),
           bottom: TabBar(
+            // Sur ordinateur, les deux onglets restent groupés au centre au lieu de s'écarter.
+            isScrollable: MediaQuery.sizeOf(context).width > largeurColonne,
+            tabAlignment: MediaQuery.sizeOf(context).width > largeurColonne ? TabAlignment.center : null,
             indicatorColor: sv.accent,
             labelColor: sv.ink,
             unselectedLabelColor: sv.inkMuted,
             tabs: const [Tab(text: 'RÉVISER PAR MATIÈRE'), Tab(text: 'ORAL DU BREVET')],
           ),
         ),
-        body: const TabBarView(children: [_Ecrits(), _Oral()]),
+        body: Colonne(child: const TabBarView(children: [_Ecrits(), _Oral()])),
       ),
     );
   }

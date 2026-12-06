@@ -3,6 +3,11 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.7.3
+- 💻 Sur ordinateur, les écrans Langues, Mes cours, Réviser, Brevet, Projets et Historique restent dans une colonne centrée, comme la discussion.
+- 🐛 Corrige l'erreur « Invalid signature in thinking block » qui bloquait l'envoi dans une conversation déjà commencée.
+- ⌨️ Sur ordinateur : Entrée envoie ta question, Maj+Entrée passe à la ligne (comme Claude).
+
 ## 1.7.2
 - 💻 Sur ordinateur : menu toujours visible à gauche et discussion centrée, comme Claude.
 - 📋 Copier le texte des réponses (sélection + Ctrl+C) et coller une capture d'écran avec Ctrl+V.

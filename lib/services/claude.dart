@@ -79,7 +79,20 @@ class Claude {
 
   /// Convertit un message local en message API (les photos sont lues depuis le disque).
   static Future<Map<String, dynamic>> toApi(Msg m) async {
-    if (m.role == 'assistant') return {'role': 'assistant', 'content': m.content ?? []};
+    if (m.role == 'assistant') {
+      // On ne renvoie PAS les blocs de réflexion (« thinking ») des réponses passées :
+      // l'API les signe pour UNE conversation et UN prompt système précis. Dès que le
+      // prompt change (cours ajouté, projet, synchro depuis l'autre appareil…), elle les
+      // refuse (erreur 400 « Invalid signature in thinking block »). Ils ne servent
+      // d'ailleurs à rien pour les tours précédents : seul le texte compte.
+      final blocs = [
+        for (final b in m.content ?? const [])
+          if (b is Map && b['type'] != 'thinking' && b['type'] != 'redacted_thinking') b,
+      ];
+      // Réponse faite uniquement de réflexion (rare) : on garde au moins son texte.
+      if (blocs.isEmpty) blocs.add({'type': 'text', 'text': m.text.isEmpty ? '…' : m.text});
+      return {'role': 'assistant', 'content': blocs};
+    }
     if (m.role == 'system') return {'role': 'system', 'content': m.text};
     final blocks = <Map<String, dynamic>>[];
     for (final p in m.images) {

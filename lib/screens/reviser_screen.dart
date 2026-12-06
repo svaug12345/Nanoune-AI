@@ -4,6 +4,7 @@ import '../theme/sv_theme.dart';
 
 import '../services/store.dart';
 import 'cours_screen.dart';
+import '../widgets/colonne.dart';
 
 class ReviserScreen extends StatefulWidget {
   const ReviserScreen({super.key});
@@ -26,7 +27,7 @@ class _ReviserScreenState extends State<ReviserScreen> {
     final muted = TextStyle(color: context.sv.inkMuted);
     return Scaffold(
       appBar: AppBar(title: const Text('🧠 Réviser', style: TextStyle(fontWeight: FontWeight.w700))),
-      body: ListView(
+      body: Colonne(child: ListView(
         padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.of(context).viewPadding.bottom),
         children: [
           Padding(padding: const EdgeInsets.all(4), child: Text('1. Choisis un ou plusieurs cours :', style: muted)),
@@ -48,7 +49,7 @@ class _ReviserScreenState extends State<ReviserScreen> {
           Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 4), child: Text('2. Choisis comment réviser :', style: muted)),
           RevisionButtons(getCours: () => cours.where((c) => choisis.contains(c.id)).toList()),
         ],
-      ),
+      )),
     );
   }
 }
