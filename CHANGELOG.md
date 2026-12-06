@@ -3,6 +3,9 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.7.1
+- 🔑 Changer de code d'accès : l'appli passe proprement d'un compte à l'autre (chacun retrouve ses conversations).
+
 ## 1.7.0
 - 🌐 Nanoune AI existe aussi en version web : tu retrouves tes conversations, tes projets et tes cours sur l'ordinateur comme sur le téléphone.
 - 🔄 Tout est synchronisé automatiquement entre tes appareils.
