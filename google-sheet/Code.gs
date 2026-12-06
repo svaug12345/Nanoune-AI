@@ -96,8 +96,9 @@ function feuille_() {
 }
 
 /**
- * L'onglet « Synthèse » : des formules QUERY (écrites ici avec des virgules : Apps Script
- * attend la syntaxe anglaise, la Sheet les affiche ensuite avec des points-virgules) qui se recalculent toutes seules.
+ * L'onglet « Synthèse » : des formules QUERY qui se recalculent toutes seules.
+ * Séparateurs « ; » : la Sheet est en français (avec des « , » les formules affichent #ERROR!).
+ * IFERROR : tant qu'aucune ligne n'a de coût, QUERY ne sait pas additionner la colonne L.
  * (Tu peux aussi le recréer à la main : sélectionne la fonction synthese_ et clique ▶ Exécuter.)
  */
 function synthese_() {
@@ -107,20 +108,20 @@ function synthese_() {
   s.clear();
   s.getRange('A1').setValue('Dépense par jour').setFontWeight('bold');
   s.getRange('A2').setFormula(
-    '=QUERY(Journal!A:P,"select toDate(A), count(A), sum(L), sum(H), sum(J), sum(K), sum(I) ' +
+    '=IFERROR(QUERY(Journal!A:P;"select toDate(A), count(A), sum(L), sum(H), sum(J), sum(K), sum(I) ' +
     'where L is not null group by toDate(A) order by toDate(A) desc ' +
     'label toDate(A) \'Jour\', count(A) \'Échanges\', sum(L) \'Coût $\', sum(H) \'Entrée\', ' +
-    'sum(J) \'Cache écrit\', sum(K) \'Cache lu\', sum(I) \'Sortie\'",1)');
+    'sum(J) \'Cache écrit\', sum(K) \'Cache lu\', sum(I) \'Sortie\'";1);"En attente des premiers coûts (appli 1.6.0)")');
 
   s.getRange('J1').setValue('Par type d\'échange').setFontWeight('bold');
   s.getRange('J2').setFormula(
-    '=QUERY(Journal!A:P,"select C, count(C), sum(L), avg(L) where L is not null group by C order by sum(L) desc ' +
-    'label C \'Type\', count(C) \'Échanges\', sum(L) \'Coût $\', avg(L) \'Coût moyen $\'",1)');
+    '=IFERROR(QUERY(Journal!A:P;"select C, count(C), sum(L), avg(L) where L is not null group by C order by sum(L) desc ' +
+    'label C \'Type\', count(C) \'Échanges\', sum(L) \'Coût $\', avg(L) \'Coût moyen $\'";1);"En attente des premiers coûts")');
 
   s.getRange('J12').setValue('Les 15 échanges les plus chers').setFontWeight('bold');
   s.getRange('J13').setFormula(
-    '=QUERY(Journal!A:P,"select A, C, D, L, J, K, N where L is not null order by L desc limit 15 ' +
-    'label A \'Date\', C \'Type\', D \'Conversation\', L \'Coût $\', J \'Cache écrit\', K \'Cache lu\', N \'Contexte\'",1)');
+    '=IFERROR(QUERY(Journal!A:P;"select A, C, D, L, J, K, N where L is not null order by L desc limit 15 ' +
+    'label A \'Date\', C \'Type\', D \'Conversation\', L \'Coût $\', J \'Cache écrit\', K \'Cache lu\', N \'Contexte\'";1);"En attente des premiers coûts")');
 
   s.getRange('A:A').setNumberFormat('dd/mm/yyyy');
   s.getRange('J14:J').setNumberFormat('dd/mm/yyyy hh:mm');
