@@ -3,6 +3,9 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.8.2
+- 🧭 Menu de gauche réorganisé : Nouvelle conversation, puis **Focus brevet** (Mes cours, Réviser, Brevet, Programme de 3e, Langues) en lignes plus serrées, puis **Projets** qui se déplie pour montrer tes projets, puis **Récents**.
+
 ## 1.8.1
 - 🐞 Les actions du menu ⋯ (épingler, renommer, projet, archiver, supprimer) fonctionnent depuis le menu de gauche : le bouton disparaissait dès que la souris passait sur le menu, et le choix se perdait.
 - 🖥️ Sur ordinateur, les rubriques (Projets, Mes cours, Réviser, Brevet, Programme, Langues, Réglages) s'ouvrent à droite du menu, qui reste visible, comme dans Claude.

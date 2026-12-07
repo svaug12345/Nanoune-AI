@@ -247,7 +247,7 @@ class Store {
 
   static Future<void> init() => stockage.init();
 
-  /// Augmente à chaque conversation enregistrée ou supprimée sur CET appareil :
+  /// Augmente à chaque conversation (ou projet, 1.8.2) enregistré ou supprimé sur CET appareil :
   /// le menu latéral l'écoute pour se remettre à jour tout de suite (renommage,
   /// épingle, archive…). Les changements venus d'un autre appareil passent, eux,
   /// par Synchro.
@@ -276,13 +276,13 @@ class Store {
 
   static Future<void> _ecrire(String genre, String id, Map<String, dynamic> json) async {
     await stockage.ecrireTexte('$genre/$id.json', jsonEncode(json));
-    if (genre == 'conversations') revision.value++;
+    if (genre == 'conversations' || genre == 'projets') revision.value++;
     await Synchro.instance.modifie(genre, id);
   }
 
   static Future<void> _effacer(String genre, String id) async {
     await stockage.supprimer('$genre/$id.json');
-    if (genre == 'conversations') revision.value++;
+    if (genre == 'conversations' || genre == 'projets') revision.value++;
     await Synchro.instance.supprime(genre, id);
   }
 
