@@ -393,7 +393,7 @@ class _ReflexionReplieeState extends State<_ReflexionRepliee> {
     final sv = context.sv;
     final aTexte = widget.texte.trim().isNotEmpty;
     final style = TextStyle(fontSize: 13, color: sv.inkMuted);
-    final duree = widget.secondes == null ? '' : ' · ${widget.secondes} s';
+    final duree = (widget.secondes ?? 0) < 1 ? '' : ' · ${widget.secondes} s';
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
