@@ -45,13 +45,11 @@ REPÈRES SUR L'ORIENTATION APRÈS LA 3e (France, grandes lignes nationales) :
 ''';
 
 /// Consignes communes à toutes les activités d'orientation.
-const _cadre = 'SÉANCE ORIENTATION. Tu l\'aides à réfléchir à son orientation après la 3e. '
-    'Règles : ne décide jamais à sa place et ne la pousse pas vers une voie plutôt qu\'une autre '
-    '(la voie professionnelle et l\'apprentissage sont des voies de réussite au même titre que la voie générale) ; '
-    'pose des questions ouvertes, une ou deux à la fois, et écoute ses réponses ; '
-    'valorise ses goûts et ses qualités ; reste concrète (exemples de métiers, de journées types, de formations). '
-    'Pour les dates précises, les places, les lycées de son secteur ou une décision importante, '
-    'renvoie-la vers son professeur principal, le PsyEN et le site onisep.fr, sans inventer de chiffres ni de dates.';
+const _cadre = 'On travaille sur mon orientation après la 3e. Ne décide pas à ma place et ne me pousse pas vers une voie '
+    'plutôt qu\'une autre (la voie pro et l\'apprentissage réussissent aussi bien que la voie générale). '
+    'Pose-moi une ou deux questions à la fois et écoute mes réponses ; reste concrète, avec des exemples. '
+    'Pour les dates précises, les places ou les lycées de mon secteur, n\'invente rien : '
+    'dis-moi de voir avec mon professeur principal, le PsyEN ou onisep.fr.';
 
 class _Activite {
   final IconData icon;
@@ -113,7 +111,8 @@ class OrientationScreen extends StatelessWidget {
 
   void _lancer(BuildContext context, _Activite a) {
     final p = Settings.instance.prenom;
-    final consigne = '$_cadre\n${a.consigne}';
+    // Message écrit à la 1re personne : c'est ce que Nanon voit dans la conversation.
+    final consigne = '${a.consigne}\n\n$_cadre';
     if (a.oral) {
       // À l'oral : l'écran vocal reçoit la consigne et les repères en « contexte ».
       Navigator.of(context).push(MaterialPageRoute(
@@ -131,7 +130,7 @@ class OrientationScreen extends StatelessWidget {
     final ctrl = ChatController.instance;
     ctrl.nouvelle();
     goToChat();
-    ctrl.envoyer('$consigne\n\n$reperesOrientation');
+    ctrl.envoyer('$consigne\n\n$reperesOrientation', titre: '🧭 ${a.titre}'); // titre court dans le menu
   }
 
   @override
