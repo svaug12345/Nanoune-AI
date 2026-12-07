@@ -19,6 +19,11 @@ async def main():
         page.on('console', lambda m: print('CONSOLE', m.type, m.text[:500], flush=True))
         page.on('pageerror', lambda e: print('ERREUR PAGE', e.message, '\n', (e.stack or '')[:3000], flush=True))
         await page.goto(URL)
+        # 1.8.5 : capture de l'écran de chargement stylisé (avant que l'appli s'affiche).
+        import base64
+        await page.wait_for_timeout(500)
+        img = await page.screenshot(type='jpeg', quality=45, scale='css')
+        print('CAPTURE', 'chargement', base64.b64encode(img).decode(), flush=True)
         await page.wait_for_timeout(6000)
         # Active l'arbre d'accessibilité de Flutter (sinon tout est dessiné dans un canvas).
         await page.evaluate("document.querySelector('flt-semantics-placeholder')?.click()")

@@ -19,16 +19,124 @@
   <title>Nanoune AI</title>
   <link rel="manifest" href="manifest.json">
   <style>
-    /* Fond sombre pendant le chargement, comme l'appli. */
-    html, body { margin: 0; height: 100%; background: #0F1517; }
+    /* ============================================================
+       Écran de chargement (1.8.5) — affiché pendant le téléchargement
+       de l'appli, puis effacé en fondu par l'appli (finChargement()).
+       Ambiance Nanoune AI : fond presque noir, sarcelle, pluie Matrix.
+       ============================================================ */
+    html, body { margin: 0; height: 100%; background: #0E1A1C; }
+    #chargement {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(ellipse at center, #13272A 0%, #0E1A1C 55%, #081012 100%);
+      color: #9DB3B5; font-family: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+      overflow: hidden;
+      transition: opacity .6s ease, transform .6s ease;
+    }
+    /* Fondu de sortie quand l'appli est prête. */
+    #chargement.fini { opacity: 0; transform: scale(1.03); pointer-events: none; }
+    /* Pluie de caractères en arrière-plan (dessinée par le petit script plus bas). */
+    #pluie { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .35; }
+    /* Lignes de balayage façon vieil écran, très discrètes. */
+    #chargement::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px);
+    }
+    .carte {
+      position: relative; z-index: 1; text-align: center; padding: 40px 48px;
+      border-radius: 28px; border: 1px solid rgba(60,194,184,.25);
+      background: rgba(14,26,28,.72); backdrop-filter: blur(6px);
+      box-shadow: 0 0 60px rgba(60,194,184,.12), inset 0 0 30px rgba(60,194,184,.05);
+      animation: apparition .7s ease-out both;
+    }
+    .logo {
+      width: 96px; height: 96px; border-radius: 22px; display: block; margin: 0 auto 22px;
+      box-shadow: 0 0 0 1px rgba(60,194,184,.35), 0 0 34px rgba(60,194,184,.35);
+      animation: respire 2.4s ease-in-out infinite;
+    }
+    .nom {
+      font-size: 34px; font-weight: 800; letter-spacing: 2px; color: #E6F1F1; margin: 0;
+      text-shadow: 0 0 18px rgba(60,194,184,.45);
+    }
+    .nom .ai { color: #3CC2B8; }
+    .devise { margin: 8px 0 26px; font-size: 13px; letter-spacing: 1px; color: #6F8C8F; }
+    /* Barre de progression : un éclat lumineux qui glisse en boucle. */
+    .barre { width: 260px; height: 4px; margin: 0 auto; border-radius: 4px; background: #1B2F32; overflow: hidden; }
+    .barre i {
+      display: block; width: 40%; height: 100%; border-radius: 4px;
+      background: linear-gradient(90deg, transparent, #3CC2B8, #9FF5EC, #3CC2B8, transparent);
+      animation: glisse 1.3s ease-in-out infinite;
+    }
+    .etape { margin-top: 16px; font-size: 13px; color: #9DB3B5; min-height: 18px; }
+    .etape::after { content: "▌"; color: #3CC2B8; animation: clignote 1s steps(1) infinite; margin-left: 2px; }
+    @keyframes apparition { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+    @keyframes respire { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); box-shadow: 0 0 0 1px rgba(60,194,184,.5), 0 0 48px rgba(60,194,184,.5); } }
+    @keyframes glisse { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+    @keyframes clignote { 50% { opacity: 0; } }
+    /* Respect du réglage « réduire les animations » de l'ordinateur. */
+    @media (prefers-reduced-motion: reduce) {
+      .logo, .barre i, .etape::after, .carte { animation: none; }
+      #pluie { display: none; }
+    }
   </style>
 </head>
 <body>
-  <!-- Affiché pendant le téléchargement de l'appli, retiré par l'appli au démarrage. -->
-  <div id="chargement" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#7FA9A5;font-family:system-ui,sans-serif">
-    <img src="icons/Icon-192.png" width="64" height="64" style="border-radius:14px" alt="">
-    <div>Chargement de Nanoune AI…</div>
+  <!-- Écran de chargement : retiré en fondu par l'appli quand elle est prête. -->
+  <div id="chargement">
+    <canvas id="pluie" aria-hidden="true"></canvas>
+    <div class="carte" role="status" aria-live="polite">
+      <img class="logo" src="icons/Icon-192.png" alt="">
+      <h1 class="nom">Nanoune <span class="ai">AI</span></h1>
+      <p class="devise">ton prof particulier, toujours là</p>
+      <div class="barre"><i></i></div>
+      <div class="etape" id="etape">Démarrage…</div>
+    </div>
   </div>
+  <script>
+    (function () {
+      // --- Messages qui défilent pendant le chargement (pour patienter avec le sourire).
+      var etapes = [
+        'Démarrage…', 'Je range tes cours…', 'Je relis le programme de 3e…',
+        'Je taille mes crayons ✏️', 'Je prépare le brevet 2027…', 'Presque prête…'
+      ];
+      var i = 0, el = document.getElementById('etape');
+      var minuteur = setInterval(function () { i = Math.min(i + 1, etapes.length - 1); el.textContent = etapes[i]; }, 900);
+
+      // --- Pluie de caractères façon Matrix, légère (une colonne tous les 18 px, ~20 images/s).
+      var cv = document.getElementById('pluie'), ctx = cv.getContext('2d'), cols = [], taille = 16;
+      var signes = 'アイウエオカキクケコ0123456789NANOUNEπ∑√=+×÷';
+      function dimensionner() {
+        cv.width = innerWidth; cv.height = innerHeight;
+        cols = []; for (var x = 0; x < cv.width / 18; x++) cols.push(Math.random() * -50);
+      }
+      dimensionner(); addEventListener('resize', dimensionner);
+      var pluie = setInterval(function () {
+        ctx.fillStyle = 'rgba(14,26,28,0.18)'; ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.font = taille + 'px monospace';
+        for (var c = 0; c < cols.length; c++) {
+          var y = cols[c] * taille;
+          ctx.fillStyle = Math.random() < 0.06 ? '#C9FFF8' : '#3CC2B8';
+          ctx.fillText(signes[(Math.random() * signes.length) | 0], c * 18, y);
+          cols[c] = (y > cv.height && Math.random() > 0.975) ? 0 : cols[c] + 1;
+        }
+      }, 50);
+
+      // --- Appelé par l'appli (Dart) quand elle est prête : fondu puis suppression.
+      // On laisse l'écran au moins 1,2 s pour qu'il ne « clignote » pas si tout va vite.
+      var debut = performance.now(), fini = false;
+      window.finChargement = function () {
+        if (fini) return; fini = true;
+        var attente = Math.max(0, 1200 - (performance.now() - debut));
+        setTimeout(function () {
+          var c = document.getElementById('chargement');
+          if (!c) return;
+          el.textContent = 'C\'est parti !';
+          c.classList.add('fini');
+          setTimeout(function () { clearInterval(pluie); clearInterval(minuteur); c.remove(); }, 650);
+        }, attente);
+      };
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

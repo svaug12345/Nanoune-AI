@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
@@ -29,5 +30,14 @@ void arreterCollage() {
   _ecouteur = null;
 }
 
-/// Retire le message « Chargement… » de la page (web/index.html) une fois l'appli prête.
-void retirerChargement() => web.document.getElementById('chargement')?.remove();
+/// Retire l'écran de chargement de la page (web/index.html) une fois l'appli prête.
+/// 1.8.5 : on demande à la page de le faire en fondu (fonction JavaScript
+/// `finChargement`) ; si elle n'existe pas, on le supprime directement.
+void retirerChargement() {
+  final fin = globalContext['finChargement'];
+  if (fin != null) {
+    globalContext.callMethod<JSAny?>('finChargement'.toJS);
+  } else {
+    web.document.getElementById('chargement')?.remove();
+  }
+}
