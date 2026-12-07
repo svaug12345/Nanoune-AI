@@ -22,8 +22,9 @@ import 'matrix.dart';
 /// Menu latéral, comme dans l'appli Claude. De haut en bas (1.8.2) :
 /// - Nouvelle conversation ;
 /// - FOCUS BREVET : Mes cours, Réviser, Brevet, Programme de 3e, Langues (lignes serrées) ;
-/// - PROJETS : se déplie pour montrer les projets ;
-/// - RÉCENTS : les conversations (épinglées en tête) ;
+/// - PROJETS : se déplie pour montrer les projets ; chaque projet se déplie
+///   à son tour (chevron) pour montrer ses discussions (1.9.3) ;
+/// - RÉCENTS : les conversations hors projet (épinglées en tête) ;
 /// - le profil tout en bas.
 /// Le menu latéral, comme dans Claude.
 /// - téléphone : un tiroir qui s'ouvre avec ☰ ;
@@ -49,6 +50,8 @@ class _AppDrawerState extends State<AppDrawer> {
   static bool _focusOuvert = false;
   static bool _projetsOuverts = true;
   static bool _recentsOuverts = true;
+  // 1.9.3 : identifiants des projets dépliés (leurs discussions sont visibles sous eux).
+  static final Set<String> _projetsDeplies = {};
 
   List<Conversation> _convs = [];
   List<Projet> _projets = [];
@@ -194,8 +197,12 @@ class _AppDrawerState extends State<AppDrawer> {
   List<Widget> _listeConversations(BuildContext context) {
     final sv = context.sv;
     final actives = _convs.where((c) => !c.archive).toList();
+    // Les épinglées restent en tête, même rangées dans un projet (c'est un choix de Nanon).
     final epinglees = actives.where((c) => c.epingle).toList();
-    final recents = actives.where((c) => !c.epingle).toList();
+    // 1.9.3 : « Récents » ne montre plus les discussions d'un projet : elles se
+    // retrouvent en dépliant le projet. Une discussion dont le projet a été supprimé
+    // (identifiant inconnu) reste ici pour ne pas disparaître du menu.
+    final recents = actives.where((c) => !c.epingle && !_dansUnProjet(c)).toList();
     final archivees = _convs.where((c) => c.archive).toList();
     final visibles = _tout ? recents : recents.take(_limite).toList();
     final aDeplier = recents.length > _limite || archivees.isNotEmpty;
@@ -208,7 +215,7 @@ class _AppDrawerState extends State<AppDrawer> {
           onTap: onTap,
         );
 
-    if (_convs.isEmpty) {
+    if (epinglees.isEmpty && recents.isEmpty && archivees.isEmpty) {
       return [
         titre('Récents'),
         Padding(
@@ -271,13 +278,7 @@ class _AppDrawerState extends State<AppDrawer> {
       _titreRepliable(context, 'Projets${_projets.isEmpty ? '' : ' (${_projets.length})'}', _projetsOuverts,
           () => setState(() => _projetsOuverts = !_projetsOuverts)),
       if (_projetsOuverts) ...[
-        for (final p in _projets)
-          _Item(
-            icon: Icons.folder_outlined,
-            label: p.nom,
-            leger: true,
-            onTap: () => _ouvrir(context, ProjetScreen(projet: p)),
-          ),
+        for (final p in _projets) ..._projetEtSesDiscussions(context, p),
         _Item(
           icon: _projets.isEmpty ? Icons.create_new_folder_outlined : Icons.folder_copy_outlined,
           label: _projets.isEmpty ? 'Créer un projet' : 'Tous les projets',
@@ -286,6 +287,50 @@ class _AppDrawerState extends State<AppDrawer> {
           onTap: () => _ouvrir(context, const ProjetsScreen()),
         ),
       ],
+    ];
+  }
+
+  /// Vrai si la discussion est rangée dans un projet qui existe encore.
+  bool _dansUnProjet(Conversation c) => c.projetId != null && _projets.any((p) => p.id == c.projetId);
+
+  /// Un projet dans le menu (1.9.3) : toucher son nom ouvre la page du projet ;
+  /// le chevron à droite déplie / replie ses discussions juste en dessous,
+  /// légèrement en retrait pour qu'on voie bien qu'elles lui appartiennent.
+  List<Widget> _projetEtSesDiscussions(BuildContext context, Projet p) {
+    final sv = context.sv;
+    // Discussions du projet, hors archivées (la liste est déjà triée, plus récente d'abord).
+    final convs = _convs.where((c) => c.projetId == p.id && !c.archive).toList();
+    final deplie = _projetsDeplies.contains(p.id);
+    return [
+      _Item(
+        icon: deplie ? Icons.folder_open_outlined : Icons.folder_outlined,
+        label: p.nom,
+        leger: true,
+        onTap: () => _ouvrir(context, ProjetScreen(projet: p)),
+        // Pas de chevron pour un projet sans discussion : il n'y aurait rien à déplier.
+        fin: convs.isEmpty
+            ? null
+            : SizedBox(
+                width: 36,
+                height: 32,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: deplie ? 'Replier' : 'Voir les discussions (${convs.length})',
+                  icon: Icon(deplie ? Icons.expand_less : Icons.expand_more, size: 20, color: sv.inkMuted),
+                  onPressed: () => setState(() => deplie ? _projetsDeplies.remove(p.id) : _projetsDeplies.add(p.id)),
+                ),
+              ),
+      ),
+      if (deplie)
+        for (final c in convs)
+          _LigneConv(
+            key: ValueKey('p-${c.id}'),
+            conv: c,
+            ouverte: c.id == _ouverte,
+            onOuvrir: () => _ouvrirConv(c),
+            retrait: 52, // aligné sur le nom du projet (20 de marge + 20 d'icône + 12 d'écart)
+            dansProjet: true,
+          ),
     ];
   }
 
@@ -308,7 +353,16 @@ class _LigneConv extends StatefulWidget {
   final bool ouverte;
   final bool discrete; // conversation archivée : affichée en plus pâle
   final VoidCallback onOuvrir;
-  const _LigneConv({super.key, required this.conv, required this.ouverte, required this.onOuvrir, this.discrete = false});
+  final double retrait; // marge à gauche du titre (plus grande sous un projet)
+  final bool dansProjet; // affichée sous son projet : le repère « dossier » est inutile
+  const _LigneConv(
+      {super.key,
+      required this.conv,
+      required this.ouverte,
+      required this.onOuvrir,
+      this.discrete = false,
+      this.retrait = 20,
+      this.dansProjet = false});
 
   @override
   State<_LigneConv> createState() => _LigneConvState();
@@ -333,7 +387,7 @@ class _LigneConvState extends State<_LigneConv> {
     final montrerMenu = _survol || widget.ouverte || _menuOuvert;
     final repere = c.vocal
         ? Icons.graphic_eq
-        : (c.projetId != null ? Icons.folder_outlined : null);
+        : (c.projetId != null && !widget.dansProjet ? Icons.folder_outlined : null);
     return MouseRegion(
       onEnter: (_) => setState(() => _survol = true),
       onExit: (_) => setState(() => _survol = false),
@@ -343,7 +397,7 @@ class _LigneConvState extends State<_LigneConv> {
           onTap: widget.onOuvrir,
           onLongPress: () => menuConvEnFeuille(context, c),
           child: Padding(
-            padding: EdgeInsets.only(left: 20, right: montrerMenu ? 4 : 16),
+            padding: EdgeInsets.only(left: widget.retrait, right: montrerMenu ? 4 : 16),
             child: Row(children: [
               Expanded(
                 child: Padding(
@@ -404,7 +458,9 @@ class _Item extends StatelessWidget {
   final VoidCallback onTap;
   final bool leger; // texte normal (projets) plutôt que gras (rubriques)
   final Color? couleur;
-  const _Item({required this.icon, required this.label, required this.onTap, this.badge, this.leger = false, this.couleur});
+  final Widget? fin; // à droite de la ligne (ex. chevron pour déplier un projet)
+  const _Item(
+      {required this.icon, required this.label, required this.onTap, this.badge, this.leger = false, this.couleur, this.fin});
 
   @override
   Widget build(BuildContext context) {
@@ -433,6 +489,7 @@ class _Item extends StatelessWidget {
           ),
         ],
       ]),
+      trailing: fin,
       onTap: onTap,
     );
   }
