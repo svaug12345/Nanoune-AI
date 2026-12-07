@@ -79,8 +79,14 @@ async def main():
         img = await page.screenshot(type='jpeg', quality=35, scale='css')
         print('CAPTURE', 'retour-maths-apres-defilement', base64.b64encode(img).decode(), flush=True)
         # Un chapitre se déplie, puis « Explique-moi » lance une conversation.
-        await page.get_by_role('button', name='Arithmétique').first.click()  # ouvre la fiche du chapitre
-        await page.wait_for_timeout(1000)
+        await page.mouse.move(900, 600)
+        await page.mouse.wheel(0, -3000)  # remonter en haut de la liste
+        await page.wait_for_timeout(800)
+        await page.get_by_text('Arithmétique').first.click()  # ouvre la fiche du chapitre
+        await page.wait_for_timeout(1200)
+        import base64
+        img = await page.screenshot(type='jpeg', quality=35, scale='css')
+        print('CAPTURE', 'fiche-chapitre', base64.b64encode(img).decode(), flush=True)
         await etat(page, 'chapitre Arithmétique déplié')
         await page.get_by_text('Explique-moi').first.click()
         await page.wait_for_timeout(4000)
