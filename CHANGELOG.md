@@ -3,6 +3,10 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.9.1
+- 🧭 Orientation : l'IA aide Nanon à viser haut et à ne se mettre aucune barrière (parcours ambitieux, métiers où les filles sont peu nombreuses), nouvelle activité « Rêver grand ».
+- 📋 Menu : titres de section encore plus gros, conversations plus petites et plus serrées.
+
 ## 1.9.0
 - 🧭 Nouvelle rubrique « Orientation » : les étapes de l'année de 3e, et des activités pour préparer l'après-3e (mieux se connaître, découvrir des métiers, les voies, choisir un lycée, préparer ses vœux, penser aux spécialités, s'entraîner à un entretien, écrire une lettre de motivation), à l'oral ou à l'écrit.
 - 📋 Menu de gauche plus lisible : titres de section (Focus brevet, Projets, Récents) plus gros et en gras, conversations et projets un peu plus petits et plus serrés.

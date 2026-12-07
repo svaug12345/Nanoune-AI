@@ -203,7 +203,7 @@ class _AppDrawerState extends State<AppDrawer> {
     Widget lien(String t, VoidCallback onTap) => ListTile(
           dense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-          title: Text(t, style: TextStyle(color: sv.accent, fontSize: 13.5)),
+          title: Text(t, style: TextStyle(color: sv.accent, fontSize: 13)),
           onTap: onTap,
         );
 
@@ -241,11 +241,11 @@ class _AppDrawerState extends State<AppDrawer> {
   Widget _titre(BuildContext context, String t, {Widget? fin}) => Padding(
         // 1.9.0 : titres de section plus gros, en gras et en couleur pleine, pour
         // bien les distinguer du contenu (qui, lui, est un peu plus petit).
-        padding: const EdgeInsets.fromLTRB(20, 18, 12, 4),
+        padding: const EdgeInsets.fromLTRB(20, 22, 12, 4),
         child: Row(children: [
           Expanded(
               child: Text(t,
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: context.sv.ink, letterSpacing: 0.2))),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.sv.ink, letterSpacing: 0.2))),
           if (fin != null) fin,
         ]),
       );
@@ -330,7 +330,7 @@ class _LigneConvState extends State<_LigneConv> {
       onExit: (_) => setState(() => _survol = false),
       child: ListTile(
         dense: true,
-        visualDensity: const VisualDensity(vertical: -3), // 1.9.0 : lignes plus serrées
+        visualDensity: const VisualDensity(vertical: -4), // 1.9.1 : lignes encore plus serrées
         contentPadding: const EdgeInsets.only(left: 20, right: 6),
         selected: widget.ouverte,
         selectedTileColor: sv.tealSoft.withValues(alpha: 0.5),
@@ -344,7 +344,8 @@ class _LigneConvState extends State<_LigneConv> {
         title: Text(c.titre,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13.5, color: widget.discrete ? sv.inkMuted : null)),
+            // 1.9.1 : texte plus petit et un peu adouci, pour que les titres de section ressortent.
+            style: TextStyle(fontSize: 13, color: widget.discrete ? sv.inkMuted : sv.ink.withValues(alpha: 0.82))),
         trailing: (_survol || widget.ouverte || _menuOuvert)
             ? PopupMenuButton<ActionConv>(
                 tooltip: 'Options',
@@ -393,7 +394,7 @@ class _Item extends StatelessWidget {
           child: Text(label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: leger ? 13.5 : 14.5, fontWeight: leger ? FontWeight.w400 : FontWeight.w600, color: couleur)),
+              style: TextStyle(fontSize: leger ? 13 : 14, fontWeight: leger ? FontWeight.w400 : FontWeight.w600, color: couleur ?? (leger ? sv.ink.withValues(alpha: 0.82) : null))),
         ),
         if (badge != null) ...[
           const SizedBox(width: 8),
