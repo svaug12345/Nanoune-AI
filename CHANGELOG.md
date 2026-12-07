@@ -3,6 +3,9 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.8.6
+- ✏️ Écran de chargement : nouvelle devise « ton IA sur mesure, toujours là ».
+
 ## 1.8.5
 - ✨ Version web : écran de chargement stylisé (pluie Matrix, logo qui respire, barre lumineuse, petits messages qui défilent) qui s'efface en fondu quand l'appli est prête.
 
