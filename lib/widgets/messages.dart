@@ -79,7 +79,10 @@ class MessageIA extends StatelessWidget {
     final mono = GoogleFonts.jetBrainsMono(fontSize: 13.5, color: sv.ink);
     return MarkdownBody(
       data: texte,
-      selectable: true,
+      // 1.8.3 : PAS sélectionnable bloc par bloc. C'est la SelectionArea de la
+      // conversation qui gère la sélection : on peut ainsi sélectionner et copier
+      // plusieurs paragraphes d'un coup (avant, une seule ligne à la fois).
+      selectable: false,
       styleSheet: MarkdownStyleSheet(
         p: TextStyle(fontSize: 16, height: 1.55, color: sv.ink),
         listBullet: TextStyle(fontSize: 16, color: sv.ink),

@@ -70,10 +70,6 @@ class _ProgrammeScreenState extends State<ProgrammeScreen> {
       'Présente-le comme au vrai brevet (avec le barème), mais ne donne PAS la correction : '
       'je te l\'envoie quand j\'ai fini et tu me corriges question par question.');
 
-  void _vueEnsemble() => _demander('🗺️ ${_m.nom} en 3e',
-      'Fais-moi une vue d\'ensemble de ${_m.nom} en 3e (année 2026-2027) : les grands chapitres, '
-      'ce qui est le plus important pour le brevet 2027, et par quoi je devrais commencer pour réviser. '
-      'Chapitres : ${_m.chapitres.map((c) => c.titre).join(' ; ')}.');
 
   @override
   Widget build(BuildContext context) {
@@ -120,12 +116,6 @@ class _ProgrammeScreenState extends State<ProgrammeScreen> {
                           Expanded(child: Text(m.brevet, style: TextStyle(color: sv.inkMuted, height: 1.4, fontSize: 13.5))),
                         ]),
                       ],
-                      const SizedBox(height: 12),
-                      FilledButton.tonalIcon(
-                        onPressed: _vueEnsemble,
-                        icon: const Icon(Icons.auto_awesome, size: 18),
-                        label: const Text('Vue d\'ensemble avec l\'IA'),
-                      ),
                     ]),
                   ),
                 ),
