@@ -203,7 +203,7 @@ class _AppDrawerState extends State<AppDrawer> {
     Widget lien(String t, VoidCallback onTap) => ListTile(
           dense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-          title: Text(t, style: TextStyle(color: sv.accent, fontSize: 14)),
+          title: Text(t, style: TextStyle(color: sv.accent, fontSize: 13.5)),
           onTap: onTap,
         );
 
@@ -239,9 +239,13 @@ class _AppDrawerState extends State<AppDrawer> {
 
   /// Titre de section (petites lettres grises), ex. « Focus brevet », « Récents ».
   Widget _titre(BuildContext context, String t, {Widget? fin}) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 12, 2),
+        // 1.9.0 : titres de section plus gros, en gras et en couleur pleine, pour
+        // bien les distinguer du contenu (qui, lui, est un peu plus petit).
+        padding: const EdgeInsets.fromLTRB(20, 18, 12, 4),
         child: Row(children: [
-          Expanded(child: Text(t, style: Theme.of(context).textTheme.bodySmall)),
+          Expanded(
+              child: Text(t,
+                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: context.sv.ink, letterSpacing: 0.2))),
           if (fin != null) fin,
         ]),
       );
@@ -254,7 +258,7 @@ class _AppDrawerState extends State<AppDrawer> {
         child: InkWell(
           onTap: onTap,
           child: _titre(context, t,
-              fin: Icon(ouvert ? Icons.expand_less : Icons.expand_more, size: 18, color: context.sv.inkMuted)),
+              fin: Icon(ouvert ? Icons.expand_less : Icons.expand_more, size: 20, color: context.sv.inkMuted)),
         ),
       );
 
@@ -326,21 +330,21 @@ class _LigneConvState extends State<_LigneConv> {
       onExit: (_) => setState(() => _survol = false),
       child: ListTile(
         dense: true,
-        visualDensity: VisualDensity.compact,
+        visualDensity: const VisualDensity(vertical: -3), // 1.9.0 : lignes plus serrées
         contentPadding: const EdgeInsets.only(left: 20, right: 6),
         selected: widget.ouverte,
         selectedTileColor: sv.tealSoft.withValues(alpha: 0.5),
         selectedColor: sv.ink,
         leading: c.vocal
-            ? Icon(Icons.graphic_eq, size: 18, color: sv.accent)
+            ? Icon(Icons.graphic_eq, size: 16, color: sv.accent)
             : c.epingle
-                ? Icon(Icons.push_pin_outlined, size: 17, color: sv.inkMuted)
-                : (c.projetId != null ? Icon(Icons.folder_outlined, size: 18, color: sv.inkMuted) : null),
+                ? Icon(Icons.push_pin_outlined, size: 15, color: sv.inkMuted)
+                : (c.projetId != null ? Icon(Icons.folder_outlined, size: 16, color: sv.inkMuted) : null),
         minLeadingWidth: 18,
         title: Text(c.titre,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 14.5, color: widget.discrete ? sv.inkMuted : null)),
+            style: TextStyle(fontSize: 13.5, color: widget.discrete ? sv.inkMuted : null)),
         trailing: (_survol || widget.ouverte || _menuOuvert)
             ? PopupMenuButton<ActionConv>(
                 tooltip: 'Options',
@@ -381,7 +385,7 @@ class _Item extends StatelessWidget {
       dense: true,
       visualDensity: const VisualDensity(vertical: -3),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-      leading: Icon(icon, color: couleur ?? sv.ink, size: 20),
+      leading: Icon(icon, color: couleur ?? sv.ink, size: leger ? 18 : 20),
       minLeadingWidth: 20,
       horizontalTitleGap: 12,
       title: Row(children: [
@@ -389,7 +393,7 @@ class _Item extends StatelessWidget {
           child: Text(label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14.5, fontWeight: leger ? FontWeight.w400 : FontWeight.w600, color: couleur)),
+              style: TextStyle(fontSize: leger ? 13.5 : 14.5, fontWeight: leger ? FontWeight.w400 : FontWeight.w600, color: couleur)),
         ),
         if (badge != null) ...[
           const SizedBox(width: 8),
