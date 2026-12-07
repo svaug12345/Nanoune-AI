@@ -62,8 +62,19 @@ async def main():
             # Image dans le journal (en base64, réduite) pour pouvoir la regarder sans artefact.
             import base64
             img = await page.screenshot(type='jpeg', quality=35, scale='css')
-            print('CAPTURE', f'{i}-{m}', base64.b64encode(img).decode(), flush=True)
+            print('CAPTURE', f'{i}-{m}'.replace(' ', '_'), base64.b64encode(img).decode(), flush=True)
         await etat(page, 'Programme : retour sur Maths')
+        # 1.8.3 : faire défiler une matière, en changer, puis y revenir (provoquait l'écran gris).
+        await page.mouse.move(900, 600)
+        await page.mouse.wheel(0, 1500)
+        await page.wait_for_timeout(800)
+        await page.get_by_role('checkbox', name='Français').first.click()
+        await page.wait_for_timeout(800)
+        await page.get_by_role('checkbox', name='Maths').first.click()
+        await page.wait_for_timeout(1500)
+        import base64
+        img = await page.screenshot(type='jpeg', quality=35, scale='css')
+        print('CAPTURE', 'retour-maths-apres-defilement', base64.b64encode(img).decode(), flush=True)
         # Un chapitre se déplie, puis « Explique-moi » lance une conversation.
         await page.get_by_role('button', name='Arithmétique').first.click()
         await page.wait_for_timeout(1000)

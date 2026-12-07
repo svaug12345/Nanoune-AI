@@ -3,6 +3,11 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.8.3
+- 📋 Tu peux sélectionner et copier plusieurs paragraphes d'une réponse d'un coup (avant : une seule ligne).
+- 🐞 Programme de 3e : plus d'écran gris quand on revient sur une matière après l'avoir fait défiler.
+- ✂️ Programme de 3e : le bouton « Vue d'ensemble avec l'IA » est retiré.
+
 ## 1.8.2
 - 🧭 Menu de gauche réorganisé : Nouvelle conversation, puis **Focus brevet** (Mes cours, Réviser, Brevet, Programme de 3e, Langues) en lignes plus serrées, puis **Projets** qui se déplie pour montrer tes projets, puis **Récents**.
 

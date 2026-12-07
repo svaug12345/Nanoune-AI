@@ -121,6 +121,11 @@ class _ProgrammeScreenState extends State<ProgrammeScreen> {
                 ),
                 const SizedBox(height: 6),
                 for (final c in m.chapitres) _CarteChapitre(
+                  // 1.8.3 — CORRECTIF de l'écran gris : chaque chapitre a sa propre clé
+                  // de mémoire. Sans elle, le chapitre lisait la position de défilement
+                  // de la liste (un nombre) en croyant lire « déplié ? » (oui/non) :
+                  // plantage quand on revenait sur une matière après l'avoir fait défiler.
+                  key: PageStorageKey('${m.id}/${c.titre}'),
                   chapitre: c,
                   onExpliquer: () => _expliquer(c),
                   onFiche: () => _fiche(c),
@@ -151,6 +156,7 @@ class _CarteChapitre extends StatelessWidget {
   final Chapitre chapitre;
   final VoidCallback onExpliquer, onFiche, onQuiz, onExercice, onQuestion;
   const _CarteChapitre({
+    super.key,
     required this.chapitre,
     required this.onExpliquer,
     required this.onFiche,
