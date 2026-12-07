@@ -14,6 +14,20 @@ import 'settings.dart';
 class SheetLogger {
   static const _file = 'logs_en_attente.jsonl';
 
+  // ---- État du journal, affiché dans Réglages (1.9.4) ----
+  /// Résultat du dernier envoi : true = reçu, false = échec, null = rien tenté
+  /// depuis l'ouverture de l'appli.
+  static bool? dernierEnvoiOk;
+  /// Pourquoi le dernier envoi a échoué (vide s'il a réussi).
+  static String derniereErreur = '';
+
+  /// Nombre de lignes gardées sur l'appareil en attendant de pouvoir partir.
+  static Future<int> enAttente() async {
+    final t = await stockage.lireTexte(_file);
+    if (t == null) return 0;
+    return t.split('\n').where((l) => l.trim().isNotEmpty).length;
+  }
+
   static bool get _actif => Serveur.actif || Settings.instance.sheetUrl.isNotEmpty;
 
   static Future<void> log({
@@ -63,22 +77,37 @@ class SheetLogger {
     if (await _send(rows)) await stockage.supprimer(_file);
   }
 
-  /// Envoie une ligne de test. Renvoie true si la Sheet l'a reçue.
-  static Future<bool> test() => _send([
-        {
-          'date': DateTime.now().toIso8601String(),
-          'prenom': Settings.instance.prenom,
-          'type': 'test',
-          'conversation': 'Test de connexion depuis l\'appli',
-          'cours': '',
-          'question': '',
-          'reponse': '✅ La connexion fonctionne',
-          'tokens_entree': '',
-          'tokens_sortie': '',
-        }
-      ]);
+  /// Envoie une ligne de test. Renvoie null si la Sheet l'a reçue, sinon la raison
+  /// de l'échec. Si ça marche, renvoie aussi dans la foulée les lignes en attente.
+  static Future<String?> test() async {
+    final ok = await _send([
+      {
+        'date': DateTime.now().toIso8601String(),
+        'prenom': Settings.instance.prenom,
+        'type': 'test',
+        'conversation': 'Test de connexion depuis l\'appli',
+        'cours': '',
+        'question': '',
+        'reponse': '✅ La connexion fonctionne',
+        'tokens_entree': '',
+        'tokens_sortie': '',
+      }
+    ]);
+    if (!ok) return derniereErreur.isEmpty ? 'échec de l\'envoi' : derniereErreur;
+    await flush();
+    return null;
+  }
 
+  /// Envoie des lignes et note le résultat (pour l'affichage dans Réglages).
   static Future<bool> _send(List<dynamic> rows) async {
+    final erreur = await _envoyer(rows);
+    dernierEnvoiOk = erreur == null;
+    derniereErreur = erreur ?? '';
+    return erreur == null;
+  }
+
+  /// Renvoie null si l'envoi a marché, sinon la raison de l'échec.
+  static Future<String?> _envoyer(List<dynamic> rows) async {
     if (Serveur.actif) return Serveur.journal(rows);
     try {
       // Apps Script répond par une redirection (302) une fois la ligne écrite.
@@ -86,9 +115,10 @@ class SheetLogger {
           .post(Uri.parse(Settings.instance.sheetUrl),
               headers: {'content-type': 'text/plain;charset=utf-8'}, body: jsonEncode({'rows': rows}))
           .timeout(const Duration(seconds: 20));
-      return res.statusCode == 200 || res.statusCode == 302;
-    } catch (_) {
-      return false;
+      if (res.statusCode == 200 || res.statusCode == 302) return null;
+      return 'le script Google a répondu ${res.statusCode}';
+    } catch (e) {
+      return 'script injoignable ($e)';
     }
   }
 }
