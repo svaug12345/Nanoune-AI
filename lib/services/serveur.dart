@@ -114,15 +114,30 @@ class Serveur {
 
   // ---- Journal (Google Sheet) ----
 
-  static Future<bool> journal(List<dynamic> lignes) async {
+  /// Relaie des lignes du journal vers la Google Sheet.
+  /// Renvoie null si la Sheet les a reçues, sinon un message d'erreur lisible
+  /// (affiché dans Réglages pour comprendre ce qui bloque).
+  static Future<String?> journal(List<dynamic> lignes) async {
     final c = creerClient();
     try {
       final r = await c
           .post(_u('/log'), headers: {..._entetes, 'content-type': 'application/json'}, body: jsonEncode({'rows': lignes}))
           .timeout(const Duration(seconds: 30));
-      return r.statusCode == 200 && (jsonDecode(r.body)['ok'] == true);
-    } catch (_) {
-      return false;
+      if (r.statusCode == 401) return 'code d\'accès refusé par le serveur';
+      if (r.statusCode != 200) return 'le serveur a répondu ${r.statusCode}';
+      final rep = jsonDecode(utf8.decode(r.bodyBytes));
+      if (rep['ok'] == true) return null;
+      // Le serveur renvoie le début de la réponse du script Google : c'est elle qui
+      // dit ce qui ne va pas (page d'erreur, « refusé », script non déployé…).
+      final detail = (rep['erreur'] ?? rep['reponse'] ?? '').toString()
+          .replaceAll(RegExp(r'<[^>]*>'), ' ') // une page HTML d'erreur : on garde le texte
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      return detail.isEmpty ? 'le script Google n\'a pas répondu « ok »' : 'réponse du script Google : $detail';
+    } catch (e) {
+      return 'serveur injoignable ($e)';
+    } finally {
+      c.close();
     }
   }
 }

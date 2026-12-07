@@ -56,6 +56,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String version = '';
   bool chercheMaj = false;
 
+  // État du journal (1.9.4) : lignes gardées sur l'appareil et test en cours.
+  int journalEnAttente = 0;
+  bool testJournal = false;
+
+  Future<void> _majJournal() async {
+    final n = await SheetLogger.enAttente();
+    if (mounted) setState(() => journalEnAttente = n);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -66,6 +75,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           })
           .catchError((_) {});
     }
+    _majJournal();
     MiseAJour.versionActuelle().then((v) {
       if (mounted) setState(() => version = v);
     });
@@ -161,27 +171,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _testSheet() async {
-    final err = _verifierUrl();
-    if (err != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('⚠️ $err')));
-      return;
-    }
-    await s.save(
-      claudeKey: claudeKey.text,
-      code: code.text,
-      agentId: agentId.text,
-      sheetUrl: sheetUrl.text,
-      prenom: prenom.text,
-      profil: profil.text,
-    );
-    final ok = await SheetLogger.test();
+  /// Envoie une ligne de test dans la Google Sheet (avec ou sans serveur) et, si ça
+  /// marche, renvoie aussi les lignes qui attendaient sur l'appareil.
+  Future<void> _testerJournal() async {
+    setState(() => testJournal = true);
+    final erreur = await SheetLogger.test();
+    await _majJournal();
     if (!mounted) return;
-    setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(ok ? '✅ Ligne de test envoyée : regarde le journal.' : '⚠️ Échec : vérifie l\'URL du script.')),
-    );
+    setState(() => testJournal = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      duration: Duration(seconds: erreur == null ? 4 : 10), // le temps de lire l'erreur
+      content: Text(erreur == null ? '✅ Ligne de test envoyée : regarde le journal.' : '⚠️ Journal : $erreur'),
+    ));
   }
+
+  /// Ligne d'état du journal : relié, en panne, ou lignes en attente.
+  String get _etatJournal {
+    final ok = SheetLogger.dernierEnvoiOk;
+    if (ok == false) {
+      final attente = journalEnAttente > 0 ? ' — $journalEnAttente ligne(s) gardée(s) sur l\'appareil' : '';
+      return '⚠️ Journal en panne$attente';
+    }
+    if (journalEnAttente > 0) return '⏳ Journal : $journalEnAttente ligne(s) en attente d\'envoi';
+    if (ok == true) return '✅ Journal relié à la Google Sheet';
+    return '✅ Journal : rien en attente';
+  }
+
+  /// État du journal + bouton de test, dans « Connexions (parent) ».
+  Widget _blocJournal(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(children: [
+          Expanded(
+            child: Text(
+              [
+                _etatJournal,
+                if (SheetLogger.dernierEnvoiOk == false && SheetLogger.derniereErreur.isNotEmpty)
+                  SheetLogger.derniereErreur,
+              ].join('\n'),
+              style: TextStyle(color: context.sv.inkMuted, height: 1.4),
+            ),
+          ),
+          const SizedBox(width: 8),
+          testJournal
+              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))
+              : TextButton(onPressed: _testerJournal, child: const Text('Tester l\'envoi')),
+        ]),
+      );
 
   Widget _field(TextEditingController c, String label, {String? hint, bool secret = false, int lines = 1}) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
@@ -228,9 +263,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               initiallyExpanded: !_toutBranche,
               title: const Text('Connexions (parent)', style: titre),
               subtitle: Text(
-                _toutBranche
-                    ? '✅ Tout est branché : rien à faire ici.'
-                    : 'À remplir une fois par un parent : ${_manquants.join(', ')}.',
+                !_toutBranche
+                    ? 'À remplir une fois par un parent : ${_manquants.join(', ')}.'
+                    // Le journal en panne se voit même section repliée.
+                    : (s.code.isNotEmpty && (SheetLogger.dernierEnvoiOk == false || journalEnAttente > 0))
+                        ? _etatJournal
+                        : '✅ Tout est branché : rien à faire ici.',
               ),
               children: [
                 const SizedBox(height: 8),
@@ -253,6 +291,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
+                if (s.code.isNotEmpty) _blocJournal(context),
                 // Ancien mode, sans serveur (téléphone seulement).
                 if (!kIsWeb && s.code.isEmpty) ...[
                   _field(claudeKey, 'Clé API Claude (sans code d\'accès)', hint: 'sk-ant-…', secret: true),
