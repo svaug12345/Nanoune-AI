@@ -3,6 +3,9 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.9.2
+- 📋 Menu : seulement les 6 dernières discussions (les autres dans « Tout l'historique »), titres alignés sans emoji devant, lignes plus serrées, petit repère discret à droite pour les conversations vocales ou rangées dans un projet.
+
 ## 1.9.1
 - 🧭 Orientation : l'IA aide Nanon à viser haut et à ne se mettre aucune barrière (parcours ambitieux, métiers où les filles sont peu nombreuses), nouvelle activité « Rêver grand ».
 - 📋 Menu : titres de section encore plus gros, conversations plus petites et plus serrées.

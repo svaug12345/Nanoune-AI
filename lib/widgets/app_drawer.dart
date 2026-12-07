@@ -40,7 +40,8 @@ class _AppDrawerState extends State<AppDrawer> {
   bool get permanent => widget.permanent;
 
   /// Nombre de conversations « Récents » affichées avant « Tout l'historique ».
-  static const _limite = 15;
+  // 1.9.2 : seulement les 6 dernières discussions ; les autres sont sous « Tout l'historique ».
+  static const _limite = 6;
   // « static » : l'historique reste déplié quand on referme et rouvre le menu.
   static bool _tout = false;
   static bool _archives = false;
@@ -325,48 +326,75 @@ class _LigneConvState extends State<_LigneConv> {
   Widget build(BuildContext context) {
     final sv = context.sv;
     final c = widget.conv;
+    // 1.9.2 — lignes ALIGNÉES et SERRÉES (demande de Sébastien) :
+    // - plus d'icône ni d'emoji DEVANT le titre (ils décalaient le texte d'une ligne à l'autre) ;
+    // - un petit pictogramme discret À DROITE pour une conversation vocale ou rangée dans un projet ;
+    // - ligne dessinée à la main (InkWell + Padding) au lieu d'un ListTile, pour régler la hauteur.
+    final montrerMenu = _survol || widget.ouverte || _menuOuvert;
+    final repere = c.vocal
+        ? Icons.graphic_eq
+        : (c.projetId != null ? Icons.folder_outlined : null);
     return MouseRegion(
       onEnter: (_) => setState(() => _survol = true),
       onExit: (_) => setState(() => _survol = false),
-      child: ListTile(
-        dense: true,
-        visualDensity: const VisualDensity(vertical: -4), // 1.9.1 : lignes encore plus serrées
-        contentPadding: const EdgeInsets.only(left: 20, right: 6),
-        selected: widget.ouverte,
-        selectedTileColor: sv.tealSoft.withValues(alpha: 0.5),
-        selectedColor: sv.ink,
-        leading: c.vocal
-            ? Icon(Icons.graphic_eq, size: 16, color: sv.accent)
-            : c.epingle
-                ? Icon(Icons.push_pin_outlined, size: 15, color: sv.inkMuted)
-                : (c.projetId != null ? Icon(Icons.folder_outlined, size: 16, color: sv.inkMuted) : null),
-        minLeadingWidth: 18,
-        title: Text(c.titre,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            // 1.9.1 : texte plus petit et un peu adouci, pour que les titres de section ressortent.
-            style: TextStyle(fontSize: 13, color: widget.discrete ? sv.inkMuted : sv.ink.withValues(alpha: 0.82))),
-        trailing: (_survol || widget.ouverte || _menuOuvert)
-            ? PopupMenuButton<ActionConv>(
-                tooltip: 'Options',
-                icon: Icon(Icons.more_horiz, size: 19, color: sv.inkMuted),
-                padding: EdgeInsets.zero,
-                color: sv.surfaceRaised,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: sv.line)),
-                itemBuilder: (m) => entreesMenuConv(m, c),
-                onOpened: () => setState(() => _menuOuvert = true),
-                onCanceled: () => setState(() => _menuOuvert = false),
-                onSelected: (a) {
-                  setState(() => _menuOuvert = false);
-                  faireActionConv(context, c, a);
-                },
-              )
-            : null,
-        onTap: widget.onOuvrir,
-        onLongPress: () => menuConvEnFeuille(context, c),
+      child: Material(
+        color: widget.ouverte ? sv.tealSoft.withValues(alpha: 0.5) : Colors.transparent,
+        child: InkWell(
+          onTap: widget.onOuvrir,
+          onLongPress: () => menuConvEnFeuille(context, c),
+          child: Padding(
+            padding: EdgeInsets.only(left: 20, right: montrerMenu ? 4 : 16),
+            child: Row(children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Text(sansEmojiDevant(c.titre),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: widget.discrete ? sv.inkMuted : sv.ink.withValues(alpha: widget.ouverte ? 1 : 0.82))),
+                ),
+              ),
+              if (montrerMenu)
+                SizedBox(
+                  width: 32,
+                  height: 30,
+                  child: PopupMenuButton<ActionConv>(
+                    tooltip: 'Options',
+                    icon: Icon(Icons.more_horiz, size: 18, color: sv.inkMuted),
+                    padding: EdgeInsets.zero,
+                    color: sv.surfaceRaised,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: sv.line)),
+                    itemBuilder: (m) => entreesMenuConv(m, c),
+                    onOpened: () => setState(() => _menuOuvert = true),
+                    onCanceled: () => setState(() => _menuOuvert = false),
+                    onSelected: (a) {
+                      setState(() => _menuOuvert = false);
+                      faireActionConv(context, c, a);
+                    },
+                  ),
+                )
+              else if (repere != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Icon(repere, size: 14, color: sv.inkMuted.withValues(alpha: 0.7)),
+                ),
+            ]),
+          ),
+        ),
       ),
     );
   }
+}
+
+/// Retire les emojis et symboles placés au début d'un titre (« 🧭 Penser à la suite »
+/// → « Penser à la suite ») pour que tous les titres commencent au même endroit.
+/// \p{L} = une lettre, \p{N} = un chiffre (dans n'importe quelle langue) ;
+/// on garde aussi les guillemets et parenthèses d'ouverture.
+String sansEmojiDevant(String t) {
+  final r = t.replaceFirst(RegExp(r'^[^\p{L}\p{N}«"(¿¡]+', unicode: true), '');
+  return r.isEmpty ? t : r; // un titre fait seulement d'emojis reste tel quel
 }
 
 class _Item extends StatelessWidget {
