@@ -109,7 +109,7 @@ async def main():
         # 1.8.3 : chaque rubrique doit s'afficher sans erreur.
         for r in ['Mes cours', 'Réviser', 'Brevet', 'Programme de 3e', 'Langues', 'Orientation']:
             print('--- RUBRIQUE', r, flush=True)
-            await page.get_by_role('button', name=r, exact=r != 'Programme de 3e').first.click()  # exact : « Brevet » ≠ « Focus brevet »
+            await page.get_by_role('button', name=r, exact=r == 'Brevet').first.click()  # exact : « Brevet » ≠ « Focus brevet »
             await page.wait_for_timeout(2500)
             await page.screenshot(path='/tmp/captures/rubrique-' + r.replace(' ', '_') + '.png')
             import base64
