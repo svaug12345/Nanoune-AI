@@ -115,10 +115,17 @@ class Claude {
   }
 
   /// Envoie la conversation et renvoie la réponse en streaming (onText reçoit chaque morceau).
+  ///
+  /// 1.8.0 — pour montrer que l'appli n'est pas plantée pendant une longue réflexion :
+  /// - [onEtape] reçoit où en est la réponse : 'recu' (Claude a reçu la question),
+  ///   'reflexion' (il réfléchit), 'outil' (il utilise un outil), 'ecriture' (il écrit) ;
+  /// - [onReflexion] reçoit le texte de réflexion au fil de l'eau, quand l'API l'envoie.
   static Future<ClaudeReply> stream({
     required List<Map<String, dynamic>> system,
     required List<Msg> messages,
     required void Function(String delta) onText,
+    void Function(String etape)? onEtape,
+    void Function(String delta)? onReflexion,
     String effort = 'medium',
     List<Fichier> joints = const [],
     String jointsTitre = '',
@@ -187,9 +194,22 @@ class Claude {
           case 'message_start':
             usage.addAll(Map<String, dynamic>.from(ev['message']?['usage'] ?? {}));
             model = ev['message']?['model'] ?? model;
+            onEtape?.call('recu');
             break;
           case 'content_block_start':
-            blocks[ev['index']] = Map<String, dynamic>.from(ev['content_block']);
+            final bloc = Map<String, dynamic>.from(ev['content_block']);
+            blocks[ev['index']] = bloc;
+            // Le type du bloc qui commence dit ce que fait Claude en ce moment.
+            switch (bloc['type']) {
+              case 'thinking':
+              case 'redacted_thinking':
+                onEtape?.call('reflexion');
+              case 'text':
+                onEtape?.call('ecriture');
+              case 'tool_use':
+              case 'server_tool_use':
+                onEtape?.call('outil');
+            }
             break;
           case 'content_block_delta':
             final b = blocks[ev['index']];
@@ -203,6 +223,7 @@ class Claude {
                 break;
               case 'thinking_delta':
                 b['thinking'] = (b['thinking'] ?? '') + d['thinking'];
+                onReflexion?.call(d['thinking']);
                 break;
               case 'signature_delta':
                 b['signature'] = d['signature'];

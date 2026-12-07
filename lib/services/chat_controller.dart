@@ -22,6 +22,22 @@ class ChatController extends ChangeNotifier {
   String streaming = ''; // réponse en cours d'écriture
   String? error;
 
+  // ---- Pendant que l'IA prépare sa réponse (1.8.0) ----
+  /// Heure d'envoi de la question : sert au petit chrono « Je réfléchis · 12 s ».
+  DateTime? debut;
+  /// Où en est la réponse : 'envoi', 'recu', 'reflexion', 'outil' ou 'ecriture'.
+  String etape = '';
+  /// Texte de réflexion reçu jusqu'ici (affiché en petit, replié).
+  String reflexion = '';
+
+  /// Texte à mettre dans la zone de saisie (sans l'envoyer), par ex. depuis
+  /// l'écran « Programme » (« Ma question sur ce chapitre »). L'écran de discussion
+  /// le récupère puis le remet à null.
+  String? brouillon;
+
+  /// Prévient les écrans qu'une conversation a changé (renommée, épinglée…).
+  void actualiser() => notifyListeners();
+
   void nouvelle({List<Cours> avecCours = const [], Projet? dansProjet, List<String> avecDocs = const []}) {
     conv = null;
     docs = List.of(avecDocs);
@@ -72,10 +88,18 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> envoyer(String text, {List<String> photos = const [], List<Fichier> fichiers = const []}) async {
+  /// Met [texte] dans la zone de saisie de la discussion, sans l'envoyer.
+  void preparer(String texte) {
+    brouillon = texte;
+    notifyListeners();
+  }
+
+  /// Envoie un message. [titre] : titre de la conversation si elle est nouvelle
+  /// (sinon c'est le début du message).
+  Future<void> envoyer(String text, {List<String> photos = const [], List<Fichier> fichiers = const [], String? titre}) async {
     if (busy || (text.trim().isEmpty && photos.isEmpty && fichiers.isEmpty)) return;
     final now = DateTime.now();
-    String titre = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    titre ??= text.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (titre.isEmpty) titre = fichiers.isNotEmpty ? '📎 ${fichiers.first.nom}' : '📷 Photo';
     conv ??= Conversation(
       id: newId(),
@@ -115,6 +139,9 @@ class ChatController extends ChangeNotifier {
     busy = true;
     streaming = '';
     error = null;
+    debut = DateTime.now();
+    etape = 'envoi';
+    reflexion = '';
     notifyListeners();
 
     try {
@@ -127,6 +154,14 @@ class ChatController extends ChangeNotifier {
           streaming += d;
           notifyListeners();
         },
+        onEtape: (e) {
+          etape = e;
+          notifyListeners();
+        },
+        onReflexion: (d) {
+          reflexion += d;
+          notifyListeners();
+        },
       );
       var content = reply.content;
       if (reply.stopReason == 'refusal') {
@@ -135,7 +170,11 @@ class ChatController extends ChangeNotifier {
           {'type': 'text', 'text': '\n\n_Je ne peux pas répondre à ça. Essaie de reformuler ta question._'}
         ];
       }
-      conv!.messages.add(Msg(role: 'assistant', content: content));
+      conv!.messages.add(Msg(
+        role: 'assistant',
+        content: content,
+        secondes: DateTime.now().difference(debut ?? DateTime.now()).inSeconds,
+      ));
       conv!.maj = DateTime.now();
       await Store.saveConversation(conv!);
       SheetLogger.log(
@@ -164,6 +203,9 @@ class ChatController extends ChangeNotifier {
     } finally {
       busy = false;
       streaming = '';
+      etape = '';
+      reflexion = '';
+      debut = null;
       notifyListeners();
     }
   }

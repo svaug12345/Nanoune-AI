@@ -56,8 +56,11 @@ Future<Projet?> editerProjet(BuildContext context, {Projet? projet}) async {
 }
 
 /// Feuille « Projet » du menu + : ranger la conversation dans un projet.
-Future<void> choisirProjetPourConversation(BuildContext context) async {
+Future<void> choisirProjetPourConversation(BuildContext context, {Conversation? conv}) async {
   final ctrl = ChatController.instance;
+  // 1.8.0 : on peut aussi ranger une AUTRE conversation que celle ouverte (menu « ⋯ »).
+  final courante = conv == null || conv.id == ctrl.conv?.id;
+  final actuel = courante ? ctrl.projet?.id : conv?.projetId;
   final projets = await Store.listProjets();
   if (!context.mounted) return;
   final sv = context.sv;
@@ -77,7 +80,7 @@ Future<void> choisirProjetPourConversation(BuildContext context) async {
               leading: Icon(Icons.folder_outlined, color: sv.accent),
               title: Text(p.nom),
               subtitle: p.description.isEmpty ? null : Text(p.description, maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: ctrl.projet?.id == p.id ? Icon(Icons.check, color: sv.accent) : null,
+              trailing: actuel == p.id ? Icon(Icons.check, color: sv.accent) : null,
               onTap: () => Navigator.pop(c, p.id),
             ),
           ListTile(
@@ -85,7 +88,7 @@ Future<void> choisirProjetPourConversation(BuildContext context) async {
             title: const Text('Nouveau projet…'),
             onTap: () => Navigator.pop(c, '+'),
           ),
-          if (ctrl.projet != null)
+          if (actuel != null)
             ListTile(
               leading: const Icon(Icons.folder_off_outlined),
               title: const Text('Sortir du projet'),
@@ -96,13 +99,17 @@ Future<void> choisirProjetPourConversation(BuildContext context) async {
     ),
   );
   if (choix == null || !context.mounted) return;
-  if (choix == '-') return ctrl.choisirProjet(null);
+  Projet? cible;
   if (choix == '+') {
-    final p = await editerProjet(context);
-    if (p != null) await ctrl.choisirProjet(p);
-    return;
+    cible = await editerProjet(context);
+    if (cible == null) return;
+  } else if (choix != '-') {
+    cible = projets.firstWhere((p) => p.id == choix);
   }
-  await ctrl.choisirProjet(projets.firstWhere((p) => p.id == choix));
+  if (courante) return ctrl.choisirProjet(cible);
+  // Autre conversation : on change son projet et on l'enregistre.
+  conv!.projetId = cible?.id;
+  await Store.saveConversation(conv);
 }
 
 /// La liste des projets.

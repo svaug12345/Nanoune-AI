@@ -3,6 +3,13 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.8.0
+- 🎤 Deux boutons, comme dans Claude : le **micro** pour dicter (ta voix s'écrit dans la zone de saisie, tu relis puis tu envoies) et l'**onde** pour parler avec le prof à voix haute.
+- 🗂️ Range tes conversations : bouton ⋯ (ou appui long) pour **épingler**, **renommer**, **ajouter à un projet**, **archiver** ou **supprimer**.
+- 🕘 « Tout l'historique » déplie la liste directement dans le menu (les conversations archivées sont tout en bas).
+- 🧠 Pendant que l'IA réfléchit, tu vois où elle en est (question reçue, réflexion, écriture), depuis combien de secondes, et un aperçu de sa réflexion. Après coup, « Réflexion · 12 s » se déplie au-dessus de la réponse.
+- 🗺️ Nouvelle rubrique **Programme de 3e** : les grands sujets de chaque matière et des boutons pour creuser avec l'IA (explication, fiche, quiz, exercice type brevet).
+
 ## 1.7.4
 - 🐛 Sur le web, le premier message d'une nouvelle conversation part de nouveau (il plantait sans rien dire).
 

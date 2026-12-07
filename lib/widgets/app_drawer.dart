@@ -5,7 +5,8 @@ import '../screens/brevet_screen.dart';
 import '../screens/langues_screen.dart';
 import '../screens/projets_screen.dart';
 import '../screens/cours_screen.dart';
-import '../screens/historique_screen.dart';
+import '../screens/historique_screen.dart' show TranscriptScreen;
+import '../screens/programme_screen.dart';
 import '../screens/reviser_screen.dart';
 import '../screens/settings_screen.dart';
 import '../services/chat_controller.dart';
@@ -13,6 +14,7 @@ import '../services/synchro.dart';
 import '../services/settings.dart';
 import '../services/store.dart';
 import '../theme/sv_theme.dart';
+import 'conversation_menu.dart';
 import 'matrix.dart';
 
 /// Menu latéral, comme dans l'appli Claude : nouvelle conversation,
@@ -20,9 +22,56 @@ import 'matrix.dart';
 /// Le menu latéral, comme dans Claude.
 /// - téléphone : un tiroir qui s'ouvre avec ☰ ;
 /// - ordinateur (`permanent`) : une colonne toujours visible à gauche.
-class AppDrawer extends StatelessWidget {
+class AppDrawer extends StatefulWidget {
   final bool permanent;
   const AppDrawer({super.key, this.permanent = false});
+
+  @override
+  State<AppDrawer> createState() => _AppDrawerState();
+}
+
+class _AppDrawerState extends State<AppDrawer> {
+  bool get permanent => widget.permanent;
+
+  /// Nombre de conversations « Récents » affichées avant « Tout l'historique ».
+  static const _limite = 15;
+  // « static » : l'historique reste déplié quand on referme et rouvre le menu.
+  static bool _tout = false;
+  static bool _archives = false;
+
+  List<Conversation> _convs = [];
+
+  @override
+  void initState() {
+    super.initState();
+    // On recharge la liste quand une conversation change ici (Store.revision)
+    // ou arrive d'un autre appareil (Synchro). Pas à chaque mot de la réponse.
+    Store.revision.addListener(_charger);
+    Synchro.instance.addListener(_charger);
+    ChatController.instance.addListener(_selection);
+    _ouverte = ChatController.instance.conv?.id;
+    _charger();
+  }
+
+  @override
+  void dispose() {
+    Store.revision.removeListener(_charger);
+    Synchro.instance.removeListener(_charger);
+    ChatController.instance.removeListener(_selection);
+    super.dispose();
+  }
+
+  Future<void> _charger() async {
+    final l = await Store.listConversations();
+    if (mounted) setState(() => _convs = l);
+  }
+
+  /// La conversation ouverte a changé : on met à jour la ligne surlignée.
+  String? _ouverte;
+  void _selection() {
+    final id = ChatController.instance.conv?.id;
+    if (id != _ouverte && mounted) setState(() => _ouverte = id);
+  }
 
   /// Ferme le tiroir (rien à fermer quand le menu est permanent).
   void _fermer(BuildContext context) {
@@ -63,63 +112,13 @@ class AppDrawer extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          _Item(icon: Icons.folder_outlined, label: 'Projets', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const ProjetsScreen())),
+          _Item(icon: Icons.folder_outlined, label: 'Projets', onTap: () => _ouvrir(context, const ProjetsScreen())),
           _Item(icon: Icons.menu_book_outlined, label: 'Mes cours', onTap: () => _ouvrir(context, const CoursScreen())),
           _Item(icon: Icons.psychology_outlined, label: 'Réviser', onTap: () => _ouvrir(context, const ReviserScreen())),
           _Item(icon: Icons.school_outlined, label: 'Brevet', onTap: () => _ouvrir(context, const BrevetScreen())),
+          _Item(icon: Icons.map_outlined, label: 'Programme de 3e', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const ProgrammeScreen())),
           _Item(icon: Icons.translate, label: 'Langues', onTap: () => _ouvrir(context, const LanguesScreen())),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-            child: Text('Récents', style: Theme.of(context).textTheme.bodySmall),
-          ),
-          Expanded(
-            // Se reconstruit quand la synchro apporte des nouveautés.
-            child: ListenableBuilder(
-              listenable: Synchro.instance,
-              builder: (context, _) => FutureBuilder<List<Conversation>>(
-              future: Store.listConversations(),
-              builder: (context, snap) {
-                final convs = snap.data ?? [];
-                if (convs.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text('Tes conversations apparaîtront ici.', style: TextStyle(color: sv.inkMuted)),
-                  );
-                }
-                return ListView(padding: EdgeInsets.zero, children: [
-                  for (final c in convs.take(40))
-                    ListTile(
-                      dense: true,
-                      visualDensity: VisualDensity.compact,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                      selected: ctrl.conv?.id == c.id,
-                      selectedTileColor: sv.tealSoft.withValues(alpha: 0.5),
-                      selectedColor: sv.ink,
-                      leading: c.vocal
-                          ? Icon(Icons.graphic_eq, size: 18, color: sv.accent)
-                          : (c.projetId != null ? Icon(Icons.folder_outlined, size: 18, color: sv.inkMuted) : null),
-                      minLeadingWidth: 18,
-                      title: Text(c.titre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
-                      onTap: () async {
-                        _fermer(context);
-                        if (c.vocal) {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => TranscriptScreen(conv: c)));
-                        } else {
-                          await ctrl.ouvrir(c);
-                        }
-                      },
-                    ),
-                  ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                    title: Text('Tout l\'historique →', style: TextStyle(color: sv.accent, fontSize: 14)),
-                    onTap: () => _ouvrir(context, const HistoriqueScreen()),
-                  ),
-                ]);
-              },
-            ),
-            ),
-          ),
+          Expanded(child: _listeConversations(context)),
           Divider(color: sv.line),
           ListTile(
             leading: CircleAvatar(
@@ -146,6 +145,126 @@ class AppDrawer extends StatelessWidget {
       );
     }
     return Drawer(backgroundColor: sv.surfaceRaised, shape: const RoundedRectangleBorder(), child: contenu);
+  }
+
+  /// Les conversations : épinglées, récentes, puis (une fois l'historique déplié)
+  /// toutes les autres et les archivées. « Tout l'historique » déplie la liste
+  /// sur place, sans ouvrir de nouvelle page.
+  Widget _listeConversations(BuildContext context) {
+    final sv = context.sv;
+    final actives = _convs.where((c) => !c.archive).toList();
+    final epinglees = actives.where((c) => c.epingle).toList();
+    final recents = actives.where((c) => !c.epingle).toList();
+    final archivees = _convs.where((c) => c.archive).toList();
+    final visibles = _tout ? recents : recents.take(_limite).toList();
+    final aDeplier = recents.length > _limite || archivees.isNotEmpty;
+
+    Widget titre(String t) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+          child: Text(t, style: Theme.of(context).textTheme.bodySmall),
+        );
+    Widget lien(String t, VoidCallback onTap) => ListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          title: Text(t, style: TextStyle(color: sv.accent, fontSize: 14)),
+          onTap: onTap,
+        );
+
+    if (_convs.isEmpty) {
+      return ListView(padding: EdgeInsets.zero, children: [
+        titre('Récents'),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text('Tes conversations apparaîtront ici.', style: TextStyle(color: sv.inkMuted)),
+        ),
+      ]);
+    }
+    return ListView(padding: EdgeInsets.zero, children: [
+      if (epinglees.isNotEmpty) ...[
+        titre('Épinglées'),
+        for (final c in epinglees) _LigneConv(conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c)),
+      ],
+      titre('Récents'),
+      for (final c in visibles) _LigneConv(conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c)),
+      if (aDeplier)
+        lien(_tout ? 'Réduire ↑' : 'Tout l\'historique (${recents.length + archivees.length}) ↓',
+            () => setState(() => _tout = !_tout)),
+      if (_tout && archivees.isNotEmpty) ...[
+        lien('${_archives ? '▾' : '▸'} Archivées (${archivees.length})', () => setState(() => _archives = !_archives)),
+        if (_archives)
+          for (final c in archivees)
+            _LigneConv(conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c), discrete: true),
+      ],
+      const SizedBox(height: 8),
+    ]);
+  }
+
+  Future<void> _ouvrirConv(Conversation c) async {
+    _fermer(context);
+    if (c.vocal) {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => TranscriptScreen(conv: c)));
+    } else {
+      await ChatController.instance.ouvrir(c);
+    }
+  }
+}
+
+/// Une conversation dans le menu. Le bouton « ⋯ » (épingler, renommer, projet,
+/// archiver, supprimer) apparaît au survol de la souris ou sur la conversation
+/// ouverte ; sur téléphone, un appui long ouvre le même menu.
+class _LigneConv extends StatefulWidget {
+  final Conversation conv;
+  final bool ouverte;
+  final bool discrete; // conversation archivée : affichée en plus pâle
+  final VoidCallback onOuvrir;
+  const _LigneConv({required this.conv, required this.ouverte, required this.onOuvrir, this.discrete = false});
+
+  @override
+  State<_LigneConv> createState() => _LigneConvState();
+}
+
+class _LigneConvState extends State<_LigneConv> {
+  bool _survol = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final sv = context.sv;
+    final c = widget.conv;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _survol = true),
+      onExit: (_) => setState(() => _survol = false),
+      child: ListTile(
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        contentPadding: const EdgeInsets.only(left: 20, right: 6),
+        selected: widget.ouverte,
+        selectedTileColor: sv.tealSoft.withValues(alpha: 0.5),
+        selectedColor: sv.ink,
+        leading: c.vocal
+            ? Icon(Icons.graphic_eq, size: 18, color: sv.accent)
+            : c.epingle
+                ? Icon(Icons.push_pin_outlined, size: 17, color: sv.inkMuted)
+                : (c.projetId != null ? Icon(Icons.folder_outlined, size: 18, color: sv.inkMuted) : null),
+        minLeadingWidth: 18,
+        title: Text(c.titre,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 14.5, color: widget.discrete ? sv.inkMuted : null)),
+        trailing: (_survol || widget.ouverte)
+            ? PopupMenuButton<ActionConv>(
+                tooltip: 'Options',
+                icon: Icon(Icons.more_horiz, size: 19, color: sv.inkMuted),
+                padding: EdgeInsets.zero,
+                color: sv.surfaceRaised,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: sv.line)),
+                itemBuilder: (m) => entreesMenuConv(m, c),
+                onSelected: (a) => faireActionConv(context, c, a),
+              )
+            : null,
+        onTap: widget.onOuvrir,
+        onLongPress: () => menuConvEnFeuille(context, c),
+      ),
+    );
   }
 }
 
