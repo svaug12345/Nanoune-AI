@@ -6,6 +6,7 @@ import '../screens/langues_screen.dart';
 import '../screens/projets_screen.dart';
 import '../screens/cours_screen.dart';
 import '../screens/historique_screen.dart' show TranscriptScreen;
+import '../screens/orientation_screen.dart';
 import '../screens/programme_screen.dart';
 import '../screens/reviser_screen.dart';
 import '../screens/settings_screen.dart';
@@ -149,9 +150,11 @@ class _AppDrawerState extends State<AppDrawer> {
                 _Item(icon: Icons.menu_book_outlined, label: 'Mes cours', onTap: () => _ouvrir(context, const CoursScreen())),
                 _Item(icon: Icons.psychology_outlined, label: 'Réviser', onTap: () => _ouvrir(context, const ReviserScreen())),
                 _Item(icon: Icons.school_outlined, label: 'Brevet', onTap: () => _ouvrir(context, const BrevetScreen())),
-                _Item(icon: Icons.map_outlined, label: 'Programme de 3e', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const ProgrammeScreen())),
+                _Item(icon: Icons.map_outlined, label: 'Programme de 3e', onTap: () => _ouvrir(context, const ProgrammeScreen())),
                 _Item(icon: Icons.translate, label: 'Langues', onTap: () => _ouvrir(context, const LanguesScreen())),
               ],
+              // 1.9.0 : Orientation, hors de « Focus brevet » pour rester visible même section repliée.
+              _Item(icon: Icons.explore_outlined, label: 'Orientation', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const OrientationScreen())),
               ..._sectionProjets(context),
               ..._listeConversations(context),
             ]),

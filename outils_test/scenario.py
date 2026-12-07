@@ -107,7 +107,7 @@ async def main():
         await page.wait_for_timeout(2000)
         await etat(page, 'rubrique Langues (le menu doit rester visible)')
         # 1.8.3 : chaque rubrique doit s'afficher sans erreur.
-        for r in ['Mes cours', 'Réviser', 'Brevet', 'Programme de 3e', 'Langues']:
+        for r in ['Mes cours', 'Réviser', 'Brevet', 'Programme de 3e', 'Langues', 'Orientation']:
             print('--- RUBRIQUE', r, flush=True)
             await page.get_by_role('button', name=r, exact=r != 'Programme de 3e').first.click()  # exact : « Brevet » ≠ « Focus brevet »
             await page.wait_for_timeout(2500)
@@ -116,6 +116,10 @@ async def main():
             img = await page.screenshot(type='jpeg', quality=35, scale='css')
             print('CAPTURE', 'R-' + r.replace(' ', '_'), base64.b64encode(img).decode(), flush=True)
             await etat(page, 'rubrique ' + r)
+        # 1.9.0 : une activité écrite d'Orientation lance une conversation.
+        await page.get_by_text('Les voies après la 3e').first.click()
+        await page.wait_for_timeout(4000)
+        await etat(page, 'après « Les voies après la 3e »')
         await nav.close()
 
 asyncio.run(main())

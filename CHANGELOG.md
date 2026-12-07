@@ -3,6 +3,9 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.9.0
+- 🧭 Nouvelle rubrique « Orientation » : les étapes de l'année de 3e, et des activités pour préparer l'après-3e (mieux se connaître, découvrir des métiers, les voies, choisir un lycée, préparer ses vœux, penser aux spécialités, s'entraîner à un entretien, écrire une lettre de motivation), à l'oral ou à l'écrit.
+
 ## 1.8.6
 - ✏️ Écran de chargement : nouvelle devise « ton IA sur mesure, toujours là ».
 
