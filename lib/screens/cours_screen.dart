@@ -14,6 +14,7 @@ import '../widgets/media_image.dart';
 import '../widgets/photo_picker.dart';
 import 'voice_screen.dart';
 import '../widgets/colonne.dart';
+import '../widgets/avec_menu.dart';
 
 String emojiMatiere(String m) {
   const table = {
@@ -108,7 +109,7 @@ class _CoursScreenState extends State<CoursScreen> {
       status = null;
       await _load();
       if (mounted) {
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => CoursDetail(cours: c)));
+        pousser(context, CoursDetail(cours: c));
       }
     } catch (e) {
       status = '⚠️ $e';
@@ -180,7 +181,7 @@ class _CoursScreenState extends State<CoursScreen> {
             CoursTile(
               cours: c,
               onTap: () async {
-                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CoursDetail(cours: c)));
+                await pousser(context, CoursDetail(cours: c)); // à droite du menu sur ordinateur
                 _load();
               },
             ),

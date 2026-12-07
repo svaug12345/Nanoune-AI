@@ -3,6 +3,10 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.8.1
+- 🐞 Les actions du menu ⋯ (épingler, renommer, projet, archiver, supprimer) fonctionnent depuis le menu de gauche : le bouton disparaissait dès que la souris passait sur le menu, et le choix se perdait.
+- 🖥️ Sur ordinateur, les rubriques (Projets, Mes cours, Réviser, Brevet, Programme, Langues, Réglages) s'ouvrent à droite du menu, qui reste visible, comme dans Claude.
+
 ## 1.8.0
 - 🎤 Deux boutons, comme dans Claude : le **micro** pour dicter (ta voix s'écrit dans la zone de saisie, tu relis puis tu envoies) et l'**onde** pour parler avec le prof à voix haute.
 - 🗂️ Range tes conversations : bouton ⋯ (ou appui long) pour **épingler**, **renommer**, **ajouter à un projet**, **archiver** ou **supprimer**.
