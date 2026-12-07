@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import 'medias.dart';
 import 'plateforme/stockage.dart';
 import 'synchro.dart';
@@ -138,8 +140,22 @@ class Msg {
   final List<String> images;
   final List<Fichier> fichiers; // PDF, textes… joints par l'utilisatrice
   final List<dynamic>? content;
+  /// Réponses de l'IA : temps passé avant la réponse complète (en secondes), pour
+  /// afficher « Réflexion · 12 s » sous forme repliée, comme Claude.
+  final int? secondes;
 
-  Msg({required this.role, this.text = '', this.images = const [], this.fichiers = const [], this.content});
+  Msg({required this.role, this.text = '', this.images = const [], this.fichiers = const [], this.content, this.secondes});
+
+  /// Le texte de réflexion (« thinking ») de la réponse, s'il y en a un.
+  /// Il n'est jamais renvoyé à l'API (voir Claude.toApi), seulement affiché.
+  String get reflexion {
+    if (role != 'assistant' || content == null) return '';
+    return content!
+        .where((b) => b is Map && b['type'] == 'thinking')
+        .map((b) => (b['thinking'] ?? '') as String)
+        .join('\n\n')
+        .trim();
+  }
 
   String get displayText {
     if (role != 'assistant' || content == null) return text;
@@ -155,6 +171,7 @@ class Msg {
         if (images.isNotEmpty) 'images': images,
         if (fichiers.isNotEmpty) 'fichiers': fichiers.map((f) => f.toJson()).toList(),
         if (content != null) 'content': content,
+        if (secondes != null) 'secondes': secondes,
       };
 
   factory Msg.fromJson(Map<String, dynamic> j) => Msg(
@@ -163,6 +180,7 @@ class Msg {
         images: List<String>.from(j['images'] ?? const []),
         fichiers: ((j['fichiers'] as List?) ?? []).map((f) => Fichier.fromJson(Map<String, dynamic>.from(f))).toList(),
         content: j['content'] as List<dynamic>?,
+        secondes: (j['secondes'] as num?)?.toInt(),
       );
 }
 
@@ -175,6 +193,8 @@ class Conversation {
   String? projetId; // projet auquel appartient la conversation (facultatif)
   final List<String> docs; // documents du programme joints (ex. 'brevet', 'maths'), souvent aucun
   final bool vocal; // conversation faite avec l'agent vocal (lecture seule)
+  bool epingle; // 1.8.0 : épinglée en haut du menu (comme dans Claude)
+  bool archive; // 1.8.0 : archivée = rangée hors des « Récents », sans être supprimée
   final List<Msg> messages;
 
   Conversation({
@@ -186,6 +206,8 @@ class Conversation {
     this.projetId,
     this.docs = const [],
     this.vocal = false,
+    this.epingle = false,
+    this.archive = false,
     required this.messages,
   });
 
@@ -198,6 +220,8 @@ class Conversation {
         if (projetId != null) 'projetId': projetId,
         if (docs.isNotEmpty) 'docs': docs,
         'vocal': vocal,
+        if (epingle) 'epingle': true,
+        if (archive) 'archive': true,
         'messages': messages.map((m) => m.toJson()).toList(),
       };
 
@@ -210,6 +234,8 @@ class Conversation {
         projetId: j['projetId'],
         docs: List<String>.from(j['docs'] ?? const []),
         vocal: j['vocal'] ?? false,
+        epingle: j['epingle'] ?? false,
+        archive: j['archive'] ?? false,
         messages: (j['messages'] as List).map((m) => Msg.fromJson(m)).toList(),
       );
 }
@@ -220,6 +246,12 @@ class Store {
   // Chaque enregistrement est aussi signalé à la synchronisation (envoi au serveur).
 
   static Future<void> init() => stockage.init();
+
+  /// Augmente à chaque conversation enregistrée ou supprimée sur CET appareil :
+  /// le menu latéral l'écoute pour se remettre à jour tout de suite (renommage,
+  /// épingle, archive…). Les changements venus d'un autre appareil passent, eux,
+  /// par Synchro.
+  static final revision = ValueNotifier<int>(0);
 
   static Future<List<Map<String, dynamic>>> _tous(String genre) async {
     final res = <Map<String, dynamic>>[];
@@ -244,11 +276,13 @@ class Store {
 
   static Future<void> _ecrire(String genre, String id, Map<String, dynamic> json) async {
     await stockage.ecrireTexte('$genre/$id.json', jsonEncode(json));
+    if (genre == 'conversations') revision.value++;
     await Synchro.instance.modifie(genre, id);
   }
 
   static Future<void> _effacer(String genre, String id) async {
     await stockage.supprimer('$genre/$id.json');
+    if (genre == 'conversations') revision.value++;
     await Synchro.instance.supprime(genre, id);
   }
 

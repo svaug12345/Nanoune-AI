@@ -1,6 +1,8 @@
 # Test de bout en bout de la version web, SANS appeler la vraie API Claude :
 # un faux Claude (outils_test/faux_claude.py) répond, le vrai serveur (worker/) tourne en local.
 # Se lance sur les branches « test-… ».
+# 1.8.0 : un 2e travail compile aussi l'APK Android (sans la signer ni la publier),
+# pour vérifier le code Kotlin (dictée vocale) avant de fusionner.
 name: Test web Nanoune AI
 
 on:
@@ -41,3 +43,21 @@ jobs:
         run: |
           echo '--- faux Claude'; cat /tmp/faux.log
           echo '--- worker'; tail -50 /tmp/worker.log
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Compiler l'APK (test, non publiée)
+        run: |
+          flutter pub get
+          flutter build apk --debug --target-platform android-arm64

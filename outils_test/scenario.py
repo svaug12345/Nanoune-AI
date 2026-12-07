@@ -47,6 +47,13 @@ async def main():
         await etat(page, 'nouvelle conversation')
         await envoyer('Premier message bis')
         await etat(page, 'après le 1er message de la nouvelle conversation')
+        # 1.8.0 : l'écran « Programme de 3e » s'ouvre et un bouton lance une conversation.
+        await page.get_by_role('button', name='Programme de 3e').first.click()
+        await page.wait_for_timeout(2000)
+        await etat(page, 'écran Programme de 3e')
+        await page.get_by_role('button', name="Vue d'ensemble avec l'IA").first.click()
+        await page.wait_for_timeout(4000)
+        await etat(page, 'après « Vue d’ensemble » (nouvelle conversation)')
         await nav.close()
 
 asyncio.run(main())

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../services/chat_controller.dart';
 import '../services/fichiers.dart';
 import '../services/medias.dart';
+import '../services/plateforme/dictee.dart';
 import '../services/plateforme/outils.dart';
 import '../services/mise_a_jour.dart';
 import '../services/settings.dart';
@@ -14,6 +15,7 @@ import '../services/store.dart';
 import '../services/synchro.dart';
 import '../theme/sv_theme.dart';
 import '../widgets/app_drawer.dart';
+import '../widgets/conversation_menu.dart';
 import '../widgets/fichier_carte.dart';
 import '../widgets/matrix.dart';
 import '../widgets/messages.dart';
@@ -64,6 +66,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    if (_ecoute) arreterDictee();
     arreterCollage();
     ctrl.removeListener(_changed);
     Settings.instance.removeListener(_refresh);
@@ -78,6 +81,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _changed() {
     if (!mounted) return;
+    // Texte préparé par un autre écran (ex. « Ma question » dans Programme de 3e).
+    final b = ctrl.brouillon;
+    if (b != null) {
+      ctrl.brouillon = null;
+      input.value = TextEditingValue(text: b, selection: TextSelection.collapsed(offset: b.length));
+      focus.requestFocus();
+    }
     setState(() {});
     if (ctrl.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('⚠️ ${ctrl.error}')));
@@ -128,6 +138,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _send() async {
+    if (_ecoute) await arreterDictee(); // on envoie : la dictée s'arrête
     final text = input.text;
     final ph = List.of(photos);
     final fi = List.of(fichiers);
@@ -144,6 +155,35 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// Menu latéral affiché en permanence sur grand écran (on peut le replier, comme dans Claude).
   bool _menuVisible = true;
+
+  // ---- Dictée vocale (1.8.0) ----
+  // Micro = dictée : ta voix s'écrit dans la zone de saisie, tu relis puis tu envoies.
+  // (L'« onde » à côté lance, elle, la conversation vocale avec le prof.)
+  bool _ecoute = false;
+  String _avantDictee = ''; // le texte déjà tapé avant de dicter : on écrit à la suite
+
+  Future<void> _dictee() async {
+    if (_ecoute) {
+      await arreterDictee(); // la fin arrive ensuite par onFin
+      return;
+    }
+    _avantDictee = input.text.trimRight();
+    final souci = await demarrerDictee(
+      onTexte: (t) {
+        if (!mounted) return;
+        final sep = _avantDictee.isEmpty || t.isEmpty ? '' : ' ';
+        final texte = '$_avantDictee$sep$t';
+        input.value = TextEditingValue(text: texte, selection: TextSelection.collapsed(offset: texte.length));
+      },
+      onFin: (erreur) {
+        if (!mounted) return;
+        setState(() => _ecoute = false);
+        if (erreur != null) _message(erreur);
+      },
+    );
+    if (souci != null) return _message(souci);
+    if (mounted) setState(() => _ecoute = true);
+  }
 
   /// Une image ou un fichier collé avec Ctrl+V devient une pièce jointe.
   Future<void> _colle(Uint8List octets, String mime, String nom) async {
@@ -271,6 +311,8 @@ class _ChatScreenState extends State<ChatScreen> {
         cours: ctrl.cours,
         projet: ctrl.projet,
         busy: ctrl.busy,
+        ecoute: _ecoute,
+        onDictee: dicteePossible() ? _dictee : null,
         onPlus: _menuPlus,
         onRemovePhoto: (p) => setState(() => photos.remove(p)),
         onRemoveFichier: (f) => setState(() => fichiers.remove(f)),
@@ -342,8 +384,18 @@ class _ChatScreenState extends State<ChatScreen> {
                                   text: msgs[i].displayText,
                                   dernier: i == msgs.length - 1 && !ctrl.busy,
                                   onRetry: ctrl.relancer,
+                                  reflexion: msgs[i].reflexion,
+                                  secondes: msgs[i].secondes,
                                 ),
-                        if (ctrl.busy) MessageIA(text: ctrl.streaming, enCours: true),
+                        // Réponse en préparation : étape, chrono et réflexion (voir EnReflexion).
+                        if (ctrl.busy)
+                          MessageIA(
+                            text: ctrl.streaming,
+                            enCours: true,
+                            etape: ctrl.etape,
+                            debut: ctrl.debut,
+                            reflexion: ctrl.reflexion,
+                          ),
                       ],
                     ),
                   ),
@@ -392,6 +444,17 @@ class _ChatScreenState extends State<ChatScreen> {
                 style: TextStyle(fontSize: 12, color: context.sv.inkMuted, fontWeight: FontWeight.w500)),
         ]),
         actions: [
+          // « ⋯ » de la conversation ouverte : épingler, renommer, projet, archiver, supprimer.
+          if (ctrl.conv != null && !vide)
+            PopupMenuButton<ActionConv>(
+              tooltip: 'Options de la conversation',
+              icon: const Icon(Icons.more_horiz),
+              color: context.sv.surfaceRaised,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: context.sv.line)),
+              enabled: !ctrl.busy,
+              itemBuilder: (m) => entreesMenuConv(m, ctrl.conv!),
+              onSelected: (a) => faireActionConv(context, ctrl.conv!, a),
+            ),
           IconButton(
             tooltip: 'Nouvelle conversation',
             icon: const Icon(Icons.edit_square),
@@ -480,6 +543,8 @@ class _Composer extends StatelessWidget {
   final List<Cours> cours;
   final Projet? projet;
   final bool busy;
+  final bool ecoute; // dictée en cours
+  final VoidCallback? onDictee; // null : pas de dictée sur cet appareil
   final void Function(String) onPlus;
   final void Function(String) onRemovePhoto;
   final void Function(Fichier) onRemoveFichier;
@@ -493,6 +558,8 @@ class _Composer extends StatelessWidget {
     required this.cours,
     required this.projet,
     required this.busy,
+    this.ecoute = false,
+    this.onDictee,
     required this.onPlus,
     required this.onRemovePhoto,
     required this.onRemoveFichier,
@@ -573,13 +640,13 @@ class _Composer extends StatelessWidget {
             maxLines: 6,
             textCapitalization: TextCapitalization.sentences,
             style: const TextStyle(fontSize: 17),
-            decoration: const InputDecoration(
-              hintText: 'Écris à Nanoune AI…',
+            decoration: InputDecoration(
+              hintText: ecoute ? 'Je t\'écoute… parle, ton texte s\'écrit ici' : 'Écris à Nanoune AI…',
               filled: false,
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
-              contentPadding: EdgeInsets.fromLTRB(20, 16, 20, 6),
+              contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
             ),
           ),
           Padding(
@@ -605,12 +672,23 @@ class _Composer extends StatelessWidget {
                 child: _rond(fond: sv.surface, bord: sv.line, child: Icon(Icons.add, color: sv.ink, size: 24)),
               ),
               const Spacer(),
-              // Micro : parler à voix haute avec le prof (agent vocal).
+              // Comme dans Claude, deux boutons différents :
+              // 🎤 micro = DICTÉE : ta voix devient du texte ici (tu relis, puis tu envoies) ;
+              // 〰️ onde = CONVERSATION VOCALE : tu parles avec le prof, il te répond à voix haute.
+              if (onDictee != null)
+                IconButton(
+                  tooltip: ecoute ? 'Arrêter la dictée' : 'Dicter (ta voix s\'écrit)',
+                  onPressed: onDictee,
+                  padding: EdgeInsets.zero,
+                  icon: ecoute
+                      ? _Pulsation(child: _rond(fond: sv.danger, child: const Icon(Icons.stop_rounded, color: Colors.white, size: 24)))
+                      : _rond(fond: Colors.transparent, child: Icon(Icons.mic_none_rounded, color: sv.ink, size: 24)),
+                ),
               IconButton(
-                tooltip: 'Parler à voix haute',
-                onPressed: busy ? null : onVoice,
+                tooltip: 'Conversation vocale avec le prof',
+                onPressed: busy || ecoute ? null : onVoice,
                 padding: EdgeInsets.zero,
-                icon: _rond(fond: Colors.transparent, child: Icon(Icons.mic_none_rounded, color: sv.ink, size: 24)),
+                icon: _rond(fond: Colors.transparent, child: Icon(Icons.graphic_eq_rounded, color: sv.ink, size: 24)),
               ),
               const SizedBox(width: 6),
               // Envoyer : rond clair avec une flèche, grisé tant qu'il n'y a rien à envoyer.
@@ -675,4 +753,31 @@ class _Etiquette extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Fait doucement « respirer » le bouton pendant la dictée : on voit que le micro écoute.
+class _Pulsation extends StatefulWidget {
+  final Widget child;
+  const _Pulsation({required this.child});
+
+  @override
+  State<_Pulsation> createState() => _PulsationState();
+}
+
+class _PulsationState extends State<_Pulsation> with SingleTickerProviderStateMixin {
+  late final AnimationController _a =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ScaleTransition(
+        scale: Tween(begin: 0.92, end: 1.06).animate(CurvedAnimation(parent: _a, curve: Curves.easeInOut)),
+        child: widget.child,
+      );
 }
