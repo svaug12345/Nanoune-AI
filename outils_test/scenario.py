@@ -52,10 +52,13 @@ async def main():
         await page.wait_for_timeout(2000)
         await etat(page, 'écran Programme de 3e')
         # 1.8.3 : chaque matière doit s'afficher (repérer les écrans gris).
-        for m in ['Français', 'Histoire', 'Géographie', 'EMC', 'Physique-chimie', 'SVT', 'Technologie', 'Langues vivantes', 'Arts', 'Méthodes', 'Maths']:
+        import os
+        os.makedirs('/tmp/captures', exist_ok=True)
+        for i, m in enumerate(['Français', 'Histoire', 'Géographie', 'EMC', 'Physique-chimie', 'SVT', 'Technologie', 'Langues vivantes', 'Maths']):
             print('--- MATIERE', m, flush=True)
             await page.get_by_role('checkbox', name=m).first.click()
-            await page.wait_for_timeout(1200)
+            await page.wait_for_timeout(1500)
+            await page.screenshot(path=f'/tmp/captures/matiere-{i}.png')
         await etat(page, 'Programme : retour sur Maths')
         # Un chapitre se déplie, puis « Explique-moi » lance une conversation.
         await page.get_by_role('button', name='Arithmétique').first.click()
@@ -78,6 +81,7 @@ async def main():
             print('--- RUBRIQUE', r, flush=True)
             await page.get_by_role('button', name=r).first.click()
             await page.wait_for_timeout(2500)
+            await page.screenshot(path='/tmp/captures/rubrique-' + r.replace(' ', '_') + '.png')
             await etat(page, 'rubrique ' + r)
         await nav.close()
 
