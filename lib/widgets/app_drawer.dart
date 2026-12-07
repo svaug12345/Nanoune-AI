@@ -18,8 +18,12 @@ import 'avec_menu.dart';
 import 'conversation_menu.dart';
 import 'matrix.dart';
 
-/// Menu latéral, comme dans l'appli Claude : nouvelle conversation,
-/// rubriques, conversations récentes, profil en bas.
+/// Menu latéral, comme dans l'appli Claude. De haut en bas (1.8.2) :
+/// - Nouvelle conversation ;
+/// - FOCUS BREVET : Mes cours, Réviser, Brevet, Programme de 3e, Langues (lignes serrées) ;
+/// - PROJETS : se déplie pour montrer les projets ;
+/// - RÉCENTS : les conversations (épinglées en tête) ;
+/// - le profil tout en bas.
 /// Le menu latéral, comme dans Claude.
 /// - téléphone : un tiroir qui s'ouvre avec ☰ ;
 /// - ordinateur (`permanent`) : une colonne toujours visible à gauche.
@@ -39,8 +43,10 @@ class _AppDrawerState extends State<AppDrawer> {
   // « static » : l'historique reste déplié quand on referme et rouvre le menu.
   static bool _tout = false;
   static bool _archives = false;
+  static bool _projetsOuverts = false; // section « Projets » dépliée ?
 
   List<Conversation> _convs = [];
+  List<Projet> _projets = [];
 
   @override
   void initState() {
@@ -64,7 +70,13 @@ class _AppDrawerState extends State<AppDrawer> {
 
   Future<void> _charger() async {
     final l = await Store.listConversations();
-    if (mounted) setState(() => _convs = l);
+    final p = await Store.listProjets();
+    if (mounted) {
+      setState(() {
+        _convs = l;
+        _projets = p;
+      });
+    }
   }
 
   /// La conversation ouverte a changé : on met à jour la ligne surlignée.
@@ -125,14 +137,20 @@ class _AppDrawerState extends State<AppDrawer> {
               label: const Text('NOUVELLE CONVERSATION'),
             ),
           ),
-          const SizedBox(height: 8),
-          _Item(icon: Icons.folder_outlined, label: 'Projets', onTap: () => _ouvrir(context, const ProjetsScreen())),
-          _Item(icon: Icons.menu_book_outlined, label: 'Mes cours', onTap: () => _ouvrir(context, const CoursScreen())),
-          _Item(icon: Icons.psychology_outlined, label: 'Réviser', onTap: () => _ouvrir(context, const ReviserScreen())),
-          _Item(icon: Icons.school_outlined, label: 'Brevet', onTap: () => _ouvrir(context, const BrevetScreen())),
-          _Item(icon: Icons.map_outlined, label: 'Programme de 3e', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const ProgrammeScreen())),
-          _Item(icon: Icons.translate, label: 'Langues', onTap: () => _ouvrir(context, const LanguesScreen())),
-          Expanded(child: _listeConversations(context)),
+          const SizedBox(height: 4),
+          // Tout le reste défile ensemble : focus brevet, projets, récents.
+          Expanded(
+            child: ListView(padding: EdgeInsets.zero, children: [
+              _titre(context, 'Focus brevet'),
+              _Item(icon: Icons.menu_book_outlined, label: 'Mes cours', onTap: () => _ouvrir(context, const CoursScreen())),
+              _Item(icon: Icons.psychology_outlined, label: 'Réviser', onTap: () => _ouvrir(context, const ReviserScreen())),
+              _Item(icon: Icons.school_outlined, label: 'Brevet', onTap: () => _ouvrir(context, const BrevetScreen())),
+              _Item(icon: Icons.map_outlined, label: 'Programme de 3e', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const ProgrammeScreen())),
+              _Item(icon: Icons.translate, label: 'Langues', onTap: () => _ouvrir(context, const LanguesScreen())),
+              ..._sectionProjets(context),
+              ..._listeConversations(context),
+            ]),
+          ),
           Divider(color: sv.line),
           ListTile(
             leading: CircleAvatar(
@@ -164,7 +182,7 @@ class _AppDrawerState extends State<AppDrawer> {
   /// Les conversations : épinglées, récentes, puis (une fois l'historique déplié)
   /// toutes les autres et les archivées. « Tout l'historique » déplie la liste
   /// sur place, sans ouvrir de nouvelle page.
-  Widget _listeConversations(BuildContext context) {
+  List<Widget> _listeConversations(BuildContext context) {
     final sv = context.sv;
     final actives = _convs.where((c) => !c.archive).toList();
     final epinglees = actives.where((c) => c.epingle).toList();
@@ -173,10 +191,7 @@ class _AppDrawerState extends State<AppDrawer> {
     final visibles = _tout ? recents : recents.take(_limite).toList();
     final aDeplier = recents.length > _limite || archivees.isNotEmpty;
 
-    Widget titre(String t) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-          child: Text(t, style: Theme.of(context).textTheme.bodySmall),
-        );
+    Widget titre(String t) => _titre(context, t);
     Widget lien(String t, VoidCallback onTap) => ListTile(
           dense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -185,15 +200,15 @@ class _AppDrawerState extends State<AppDrawer> {
         );
 
     if (_convs.isEmpty) {
-      return ListView(padding: EdgeInsets.zero, children: [
+      return [
         titre('Récents'),
         Padding(
           padding: const EdgeInsets.all(20),
           child: Text('Tes conversations apparaîtront ici.', style: TextStyle(color: sv.inkMuted)),
         ),
-      ]);
+      ];
     }
-    return ListView(padding: EdgeInsets.zero, children: [
+    return [
       if (epinglees.isNotEmpty) ...[
         titre('Épinglées'),
         for (final c in epinglees) _LigneConv(key: ValueKey(c.id), conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c)),
@@ -210,7 +225,48 @@ class _AppDrawerState extends State<AppDrawer> {
             _LigneConv(key: ValueKey(c.id), conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c), discrete: true),
       ],
       const SizedBox(height: 8),
-    ]);
+    ];
+  }
+
+  /// Titre de section (petites lettres grises), ex. « Focus brevet », « Récents ».
+  Widget _titre(BuildContext context, String t, {Widget? fin}) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 12, 2),
+        child: Row(children: [
+          Expanded(child: Text(t, style: Theme.of(context).textTheme.bodySmall)),
+          if (fin != null) fin,
+        ]),
+      );
+
+  /// Section « Projets » : un titre qui se déplie (▸ / ▾) pour montrer les projets.
+  /// Toucher un projet l'ouvre ; « Tous les projets » mène à la page de gestion.
+  List<Widget> _sectionProjets(BuildContext context) {
+    final sv = context.sv;
+    return [
+      InkWell(
+        onTap: () => setState(() => _projetsOuverts = !_projetsOuverts),
+        child: _titre(
+          context,
+          'Projets${_projets.isEmpty ? '' : ' (${_projets.length})'}',
+          fin: Icon(_projetsOuverts ? Icons.expand_less : Icons.expand_more, size: 18, color: sv.inkMuted),
+        ),
+      ),
+      if (_projetsOuverts) ...[
+        for (final p in _projets)
+          _Item(
+            icon: Icons.folder_outlined,
+            label: p.nom,
+            leger: true,
+            onTap: () => _ouvrir(context, ProjetScreen(projet: p)),
+          ),
+        _Item(
+          icon: _projets.isEmpty ? Icons.create_new_folder_outlined : Icons.folder_copy_outlined,
+          label: _projets.isEmpty ? 'Créer un projet' : 'Tous les projets',
+          leger: true,
+          couleur: sv.accent,
+          onTap: () => _ouvrir(context, const ProjetsScreen()),
+        ),
+      ],
+    ];
   }
 
   Future<void> _ouvrirConv(Conversation c) async {
@@ -298,17 +354,28 @@ class _Item extends StatelessWidget {
   final String label;
   final String? badge;
   final VoidCallback onTap;
-  const _Item({required this.icon, required this.label, required this.onTap, this.badge});
+  final bool leger; // texte normal (projets) plutôt que gras (rubriques)
+  final Color? couleur;
+  const _Item({required this.icon, required this.label, required this.onTap, this.badge, this.leger = false, this.couleur});
 
   @override
   Widget build(BuildContext context) {
     final sv = context.sv;
+    // 1.8.2 : lignes plus serrées (dense + compact, icône et texte un peu plus petits).
     return ListTile(
+      dense: true,
+      visualDensity: const VisualDensity(vertical: -3),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-      leading: Icon(icon, color: sv.ink),
-      minLeadingWidth: 24,
+      leading: Icon(icon, color: couleur ?? sv.ink, size: 20),
+      minLeadingWidth: 20,
+      horizontalTitleGap: 12,
       title: Row(children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Flexible(
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14.5, fontWeight: leger ? FontWeight.w400 : FontWeight.w600, color: couleur)),
+        ),
         if (badge != null) ...[
           const SizedBox(width: 8),
           Container(
