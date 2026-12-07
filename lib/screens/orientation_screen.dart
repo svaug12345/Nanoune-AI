@@ -45,8 +45,15 @@ REPÈRES SUR L'ORIENTATION APRÈS LA 3e (France, grandes lignes nationales) :
 ''';
 
 /// Consignes communes à toutes les activités d'orientation.
-const _cadre = 'On travaille sur mon orientation après la 3e. Ne décide pas à ma place et ne me pousse pas vers une voie '
-    'plutôt qu\'une autre (la voie pro et l\'apprentissage réussissent aussi bien que la voie générale). '
+/// 1.9.1 — souhait de Sébastien : Nanon est une très bonne élève, elle ne doit se mettre
+/// AUCUNE barrière et comprendre que tout lui est possible. L'IA l'encourage donc à
+/// viser haut et à ne fermer aucune porte, tout en partant de ce qu'elle aime.
+const _cadre = 'On travaille sur mon orientation. Je suis une bonne élève : aide-moi à comprendre que tout est '
+    'possible pour moi et à ne me mettre aucune barrière. Si je dis « c\'est trop dur », « ce n\'est pas pour moi » '
+    'ou « il n\'y a pas de filles là-dedans », aide-moi à dépasser cette idée avec des exemples concrets. '
+    'Ose me parler des parcours ambitieux (filières sélectives, classes prépa, grandes écoles, médecine, recherche, '
+    'études à l\'étranger, création d\'entreprise…) et des métiers où les filles sont encore peu nombreuses, '
+    'sans jamais me les imposer : tout part de ce que j\'aime, et c\'est moi qui choisis. '
     'Pose-moi une ou deux questions à la fois et écoute mes réponses ; reste concrète, avec des exemples. '
     'Pour les dates précises, les places ou les lycées de mon secteur, n\'invente rien : '
     'dis-moi de voir avec mon professeur principal, le PsyEN ou onisep.fr.';
@@ -64,6 +71,12 @@ const _activites = [
       '(matières, activités, loisirs), ce qui me donne de l\'énergie ou m\'ennuie, ma façon de travailler '
       '(seule ou en équipe, dehors ou au bureau, avec les mains ou sur écran…), mes qualités. '
       'Au bout de quelques questions, fais un petit portrait de moi et propose des pistes de domaines à explorer.',
+      oral: true),
+  _Activite(Icons.auto_awesome_outlined, 'Rêver grand', 'Si tout était possible… (et ça l\'est !)',
+      'Joue avec moi au jeu « si tout était possible » : demande-moi ce que je ferais si je n\'avais aucune limite '
+      '(ni de notes, ni d\'argent, ni de « ce n\'est pas pour les filles »). À partir de mes réponses, montre-moi '
+      'des métiers et des parcours, y compris les plus ambitieux, et le chemin concret pour y arriver depuis la 3e. '
+      'Raconte-moi aussi un ou deux parcours inspirants de femmes qui l\'ont fait.',
       oral: true),
   _Activite(Icons.work_outline, 'Découvrir des métiers', 'À partir de tes envies',
       'Fais-moi découvrir des métiers. Demande-moi d\'abord un domaine, une passion ou un métier qui m\'intrigue. '
@@ -153,6 +166,9 @@ class OrientationScreen extends StatelessWidget {
                   const SizedBox(width: 8),
                   const Text('Ton année de 3e', style: titre),
                 ]),
+                const SizedBox(height: 4),
+                Text('Tout est possible pour toi : ose rêver grand, aucune porte n\'est fermée.',
+                    style: TextStyle(color: sv.accent, fontWeight: FontWeight.w600, fontSize: 13.5)),
                 const SizedBox(height: 10),
                 for (var i = 0; i < _etapes.length; i++)
                   _Etape(numero: i + 1, quand: _etapes[i].$1, quoi: _etapes[i].$2, derniere: i == _etapes.length - 1),
