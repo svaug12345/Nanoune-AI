@@ -51,9 +51,37 @@ async def main():
         await page.get_by_role('button', name='Programme de 3e').first.click()
         await page.wait_for_timeout(2000)
         await etat(page, 'écran Programme de 3e')
-        await page.get_by_role('button', name="Vue d'ensemble avec l'IA").first.click()
+        # 1.8.3 : chaque matière doit s'afficher (repérer les écrans gris).
+        import os
+        os.makedirs('/tmp/captures', exist_ok=True)
+        for i, m in enumerate(['Français', 'Histoire', 'Géographie', 'EMC', 'Français', 'Physique-chimie', 'SVT', 'Technologie', 'Langues vivantes', 'Maths']):
+            print('--- MATIERE', m, flush=True)
+            await page.get_by_role('checkbox', name=m).first.click()
+            await page.wait_for_timeout(1500)
+            await page.screenshot(path=f'/tmp/captures/matiere-{i}.png')
+            # Image dans le journal (en base64, réduite) pour pouvoir la regarder sans artefact.
+            import base64
+            img = await page.screenshot(type='jpeg', quality=35, scale='css')
+            print('CAPTURE', f'{i}-{m}'.replace(' ', '_'), base64.b64encode(img).decode(), flush=True)
+        await etat(page, 'Programme : retour sur Maths')
+        # 1.8.3 : faire défiler une matière, en changer, puis y revenir (provoquait l'écran gris).
+        await page.mouse.move(900, 600)
+        await page.mouse.wheel(0, 1500)
+        await page.wait_for_timeout(800)
+        await page.get_by_role('checkbox', name='Français').first.click()
+        await page.wait_for_timeout(800)
+        await page.get_by_role('checkbox', name='Maths').first.click()
+        await page.wait_for_timeout(1500)
+        import base64
+        img = await page.screenshot(type='jpeg', quality=35, scale='css')
+        print('CAPTURE', 'retour-maths-apres-defilement', base64.b64encode(img).decode(), flush=True)
+        # Un chapitre se déplie, puis « Explique-moi » lance une conversation.
+        await page.get_by_role('button', name='Arithmétique').first.click()
+        await page.wait_for_timeout(1000)
+        await etat(page, 'chapitre Arithmétique déplié')
+        await page.get_by_role('checkbox', name='Explique-moi').first.click()
         await page.wait_for_timeout(4000)
-        await etat(page, 'après « Vue d’ensemble » (nouvelle conversation)')
+        await etat(page, 'après « Explique-moi » (nouvelle conversation)')
         # 1.8.1 : le menu « ⋯ » d'une conversation du menu de gauche agit vraiment.
         await page.get_by_role('button', name='Options', exact=True).first.click()
         await page.wait_for_timeout(1000)
@@ -64,6 +92,16 @@ async def main():
         await page.get_by_role('button', name='Langues').first.click()
         await page.wait_for_timeout(2000)
         await etat(page, 'rubrique Langues (le menu doit rester visible)')
+        # 1.8.3 : chaque rubrique doit s'afficher sans erreur.
+        for r in ['Mes cours', 'Réviser', 'Brevet', 'Programme de 3e', 'Langues']:
+            print('--- RUBRIQUE', r, flush=True)
+            await page.get_by_role('button', name=r).first.click()
+            await page.wait_for_timeout(2500)
+            await page.screenshot(path='/tmp/captures/rubrique-' + r.replace(' ', '_') + '.png')
+            import base64
+            img = await page.screenshot(type='jpeg', quality=35, scale='css')
+            print('CAPTURE', 'R-' + r.replace(' ', '_'), base64.b64encode(img).decode(), flush=True)
+            await etat(page, 'rubrique ' + r)
         await nav.close()
 
 asyncio.run(main())

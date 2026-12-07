@@ -22,7 +22,7 @@ jobs:
       - name: Compiler (serveur = worker local)
         run: |
           flutter pub get
-          flutter build web --profile --base-href / --dart-define=SERVEUR=http://127.0.0.1:8787
+          flutter build web --release --base-href / --dart-define=SERVEUR=http://127.0.0.1:8787
       - name: Lancer faux Claude, worker local et la page
         run: |
           python3 outils_test/faux_claude.py > /tmp/faux.log 2>&1 &
@@ -43,6 +43,14 @@ jobs:
         run: |
           echo '--- faux Claude'; cat /tmp/faux.log
           echo '--- worker'; tail -50 /tmp/worker.log
+      # Captures d'écran prises par le scénario (pour voir ce qui s'affiche vraiment).
+      - name: Captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures
+          path: /tmp/captures/
+          if-no-files-found: ignore
 
   apk:
     runs-on: ubuntu-latest
