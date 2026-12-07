@@ -54,7 +54,7 @@ async def main():
         # 1.8.3 : chaque matière doit s'afficher (repérer les écrans gris).
         import os
         os.makedirs('/tmp/captures', exist_ok=True)
-        for i, m in enumerate(['Français', 'Histoire', 'Géographie', 'EMC', 'Physique-chimie', 'SVT', 'Technologie', 'Langues vivantes', 'Maths']):
+        for i, m in enumerate(['Français', 'Histoire', 'Géographie', 'EMC', 'Français', 'Physique-chimie', 'SVT', 'Technologie', 'Langues vivantes', 'Maths']):
             print('--- MATIERE', m, flush=True)
             await page.get_by_role('checkbox', name=m).first.click()
             await page.wait_for_timeout(1500)
@@ -62,13 +62,13 @@ async def main():
             # Image dans le journal (en base64, réduite) pour pouvoir la regarder sans artefact.
             import base64
             img = await page.screenshot(type='jpeg', quality=35, scale='css')
-            print('CAPTURE', m, base64.b64encode(img).decode(), flush=True)
+            print('CAPTURE', f'{i}-{m}', base64.b64encode(img).decode(), flush=True)
         await etat(page, 'Programme : retour sur Maths')
         # Un chapitre se déplie, puis « Explique-moi » lance une conversation.
         await page.get_by_role('button', name='Arithmétique').first.click()
         await page.wait_for_timeout(1000)
         await etat(page, 'chapitre Arithmétique déplié')
-        await page.get_by_role('button', name='Explique-moi').first.click()
+        await page.get_by_role('checkbox', name='Explique-moi').first.click()
         await page.wait_for_timeout(4000)
         await etat(page, 'après « Explique-moi » (nouvelle conversation)')
         # 1.8.1 : le menu « ⋯ » d'une conversation du menu de gauche agit vraiment.
@@ -87,6 +87,9 @@ async def main():
             await page.get_by_role('button', name=r).first.click()
             await page.wait_for_timeout(2500)
             await page.screenshot(path='/tmp/captures/rubrique-' + r.replace(' ', '_') + '.png')
+            import base64
+            img = await page.screenshot(type='jpeg', quality=35, scale='css')
+            print('CAPTURE', 'R-' + r.replace(' ', '_'), base64.b64encode(img).decode(), flush=True)
             await etat(page, 'rubrique ' + r)
         await nav.close()
 
