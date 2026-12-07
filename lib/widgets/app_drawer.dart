@@ -43,7 +43,10 @@ class _AppDrawerState extends State<AppDrawer> {
   // « static » : l'historique reste déplié quand on referme et rouvre le menu.
   static bool _tout = false;
   static bool _archives = false;
-  static bool _projetsOuverts = false; // section « Projets » dépliée ?
+  // Sections repliables (1.8.3) — par défaut : Focus brevet replié, Projets et Récents dépliés.
+  static bool _focusOuvert = false;
+  static bool _projetsOuverts = true;
+  static bool _recentsOuverts = true;
 
   List<Conversation> _convs = [];
   List<Projet> _projets = [];
@@ -141,12 +144,14 @@ class _AppDrawerState extends State<AppDrawer> {
           // Tout le reste défile ensemble : focus brevet, projets, récents.
           Expanded(
             child: ListView(padding: EdgeInsets.zero, children: [
-              _titre(context, 'Focus brevet'),
-              _Item(icon: Icons.menu_book_outlined, label: 'Mes cours', onTap: () => _ouvrir(context, const CoursScreen())),
-              _Item(icon: Icons.psychology_outlined, label: 'Réviser', onTap: () => _ouvrir(context, const ReviserScreen())),
-              _Item(icon: Icons.school_outlined, label: 'Brevet', onTap: () => _ouvrir(context, const BrevetScreen())),
-              _Item(icon: Icons.map_outlined, label: 'Programme de 3e', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const ProgrammeScreen())),
-              _Item(icon: Icons.translate, label: 'Langues', onTap: () => _ouvrir(context, const LanguesScreen())),
+              _titreRepliable(context, 'Focus brevet', _focusOuvert, () => setState(() => _focusOuvert = !_focusOuvert)),
+              if (_focusOuvert) ...[
+                _Item(icon: Icons.menu_book_outlined, label: 'Mes cours', onTap: () => _ouvrir(context, const CoursScreen())),
+                _Item(icon: Icons.psychology_outlined, label: 'Réviser', onTap: () => _ouvrir(context, const ReviserScreen())),
+                _Item(icon: Icons.school_outlined, label: 'Brevet', onTap: () => _ouvrir(context, const BrevetScreen())),
+                _Item(icon: Icons.map_outlined, label: 'Programme de 3e', badge: 'NOUVEAU', onTap: () => _ouvrir(context, const ProgrammeScreen())),
+                _Item(icon: Icons.translate, label: 'Langues', onTap: () => _ouvrir(context, const LanguesScreen())),
+              ],
               ..._sectionProjets(context),
               ..._listeConversations(context),
             ]),
@@ -213,12 +218,13 @@ class _AppDrawerState extends State<AppDrawer> {
         titre('Épinglées'),
         for (final c in epinglees) _LigneConv(key: ValueKey(c.id), conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c)),
       ],
-      titre('Récents'),
+      _titreRepliable(context, 'Récents', _recentsOuverts, () => setState(() => _recentsOuverts = !_recentsOuverts)),
+      if (_recentsOuverts)
       for (final c in visibles) _LigneConv(key: ValueKey(c.id), conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c)),
-      if (aDeplier)
+      if (_recentsOuverts && aDeplier)
         lien(_tout ? 'Réduire ↑' : 'Tout l\'historique (${recents.length + archivees.length}) ↓',
             () => setState(() => _tout = !_tout)),
-      if (_tout && archivees.isNotEmpty) ...[
+      if (_recentsOuverts && _tout && archivees.isNotEmpty) ...[
         lien('${_archives ? '▾' : '▸'} Archivées (${archivees.length})', () => setState(() => _archives = !_archives)),
         if (_archives)
           for (final c in archivees)
@@ -237,19 +243,25 @@ class _AppDrawerState extends State<AppDrawer> {
         ]),
       );
 
+  /// Titre de section qu'on touche pour replier / déplier (chevron à droite).
+  Widget _titreRepliable(BuildContext context, String t, bool ouvert, VoidCallback onTap) => Semantics(
+        button: true,
+        label: t,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          child: _titre(context, t,
+              fin: Icon(ouvert ? Icons.expand_less : Icons.expand_more, size: 18, color: context.sv.inkMuted)),
+        ),
+      );
+
   /// Section « Projets » : un titre qui se déplie (▸ / ▾) pour montrer les projets.
   /// Toucher un projet l'ouvre ; « Tous les projets » mène à la page de gestion.
   List<Widget> _sectionProjets(BuildContext context) {
     final sv = context.sv;
     return [
-      InkWell(
-        onTap: () => setState(() => _projetsOuverts = !_projetsOuverts),
-        child: _titre(
-          context,
-          'Projets${_projets.isEmpty ? '' : ' (${_projets.length})'}',
-          fin: Icon(_projetsOuverts ? Icons.expand_less : Icons.expand_more, size: 18, color: sv.inkMuted),
-        ),
-      ),
+      _titreRepliable(context, 'Projets${_projets.isEmpty ? '' : ' (${_projets.length})'}', _projetsOuverts,
+          () => setState(() => _projetsOuverts = !_projetsOuverts)),
       if (_projetsOuverts) ...[
         for (final p in _projets)
           _Item(

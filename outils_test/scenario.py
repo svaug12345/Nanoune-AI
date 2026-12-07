@@ -48,6 +48,9 @@ async def main():
         await envoyer('Premier message bis')
         await etat(page, 'après le 1er message de la nouvelle conversation')
         # 1.8.0 : l'écran « Programme de 3e » s'ouvre et un bouton lance une conversation.
+        # 1.8.4 : « Focus brevet » est replié par défaut : on le déplie d'abord.
+        await page.get_by_role('button', name='Focus brevet').first.click()
+        await page.wait_for_timeout(800)
         await page.get_by_role('button', name='Programme de 3e').first.click()
         await page.wait_for_timeout(2000)
         await etat(page, 'écran Programme de 3e')
@@ -76,10 +79,10 @@ async def main():
         img = await page.screenshot(type='jpeg', quality=35, scale='css')
         print('CAPTURE', 'retour-maths-apres-defilement', base64.b64encode(img).decode(), flush=True)
         # Un chapitre se déplie, puis « Explique-moi » lance une conversation.
-        await page.get_by_role('button', name='Arithmétique').first.click()
+        await page.get_by_role('button', name='Arithmétique').first.click()  # ouvre la fiche du chapitre
         await page.wait_for_timeout(1000)
         await etat(page, 'chapitre Arithmétique déplié')
-        await page.get_by_role('checkbox', name='Explique-moi').first.click()
+        await page.get_by_text('Explique-moi').first.click()
         await page.wait_for_timeout(4000)
         await etat(page, 'après « Explique-moi » (nouvelle conversation)')
         # 1.8.1 : le menu « ⋯ » d'une conversation du menu de gauche agit vraiment.

@@ -3,6 +3,10 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.8.4
+- 🗺️ Programme de 3e en **cartes** : bandeau coloré par matière, chapitres numérotés en grille (aperçu des notions), et une fiche par chapitre avec les 5 façons de le creuser avec l'IA.
+- 🧭 Menu de gauche : « Focus brevet » replié par défaut, « Projets » et « Récents » dépliés (chaque section se replie d'un clic).
+
 ## 1.8.3
 - 📋 Tu peux sélectionner et copier plusieurs paragraphes d'une réponse d'un coup (avant : une seule ligne).
 - 🐞 Programme de 3e : plus d'écran gris quand on revient sur une matière après l'avoir fait défiler.
