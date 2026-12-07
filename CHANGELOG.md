@@ -3,6 +3,9 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.9.5
+- 📁 Menu : la ligne « Tous les projets » disparaît ; un petit « + » à droite de « Projets » sert à créer un projet.
+
 ## 1.9.4
 - 🧾 Réglages : l'état du journal est affiché (relié, en panne, lignes en attente) avec un bouton « Tester l'envoi », qui renvoie aussi les lignes en attente quand ça remarche.
 

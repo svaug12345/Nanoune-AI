@@ -259,33 +259,54 @@ class _AppDrawerState extends State<AppDrawer> {
       );
 
   /// Titre de section qu'on touche pour replier / déplier (chevron à droite).
-  Widget _titreRepliable(BuildContext context, String t, bool ouvert, VoidCallback onTap) => Semantics(
-        button: true,
-        label: t,
-        excludeSemantics: true,
-        child: InkWell(
-          onTap: onTap,
-          child: _titre(context, t,
-              fin: Icon(ouvert ? Icons.expand_less : Icons.expand_more, size: 20, color: context.sv.inkMuted)),
-        ),
+  /// `action` : petit bouton facultatif placé avant le chevron (ex. « + » de Projets).
+  Widget _titreRepliable(BuildContext context, String t, bool ouvert, VoidCallback onTap, {Widget? action}) => InkWell(
+        onTap: onTap,
+        child: _titre(context, t,
+            fin: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (action != null) action,
+              Semantics(
+                button: true,
+                label: ouvert ? 'Replier $t' : 'Déplier $t',
+                child: Icon(ouvert ? Icons.expand_less : Icons.expand_more, size: 20, color: context.sv.inkMuted),
+              ),
+            ])),
       );
 
   /// Section « Projets » : un titre qui se déplie (▸ / ▾) pour montrer les projets.
-  /// Toucher un projet l'ouvre ; « Tous les projets » mène à la page de gestion.
+  /// Toucher un projet l'ouvre.
+  /// 1.9.4 (demande de Sébastien) : plus de ligne « Tous les projets » ; un petit
+  /// « + » à droite du titre mène à la page des projets pour en créer un.
   List<Widget> _sectionProjets(BuildContext context) {
     final sv = context.sv;
     return [
-      _titreRepliable(context, 'Projets${_projets.isEmpty ? '' : ' (${_projets.length})'}', _projetsOuverts,
-          () => setState(() => _projetsOuverts = !_projetsOuverts)),
+      _titreRepliable(
+        context,
+        'Projets${_projets.isEmpty ? '' : ' (${_projets.length})'}',
+        _projetsOuverts,
+        () => setState(() => _projetsOuverts = !_projetsOuverts),
+        action: SizedBox(
+          width: 32,
+          height: 28,
+          child: IconButton(
+            padding: EdgeInsets.zero,
+            tooltip: 'Nouveau projet',
+            icon: Icon(Icons.add, size: 20, color: sv.inkMuted),
+            onPressed: () => _ouvrir(context, const ProjetsScreen()),
+          ),
+        ),
+      ),
       if (_projetsOuverts) ...[
         for (final p in _projets) ..._projetEtSesDiscussions(context, p),
-        _Item(
-          icon: _projets.isEmpty ? Icons.create_new_folder_outlined : Icons.folder_copy_outlined,
-          label: _projets.isEmpty ? 'Créer un projet' : 'Tous les projets',
-          leger: true,
-          couleur: sv.accent,
-          onTap: () => _ouvrir(context, const ProjetsScreen()),
-        ),
+        // Sans aucun projet, on garde une ligne d'invitation : la section ne paraît pas vide.
+        if (_projets.isEmpty)
+          _Item(
+            icon: Icons.create_new_folder_outlined,
+            label: 'Créer un projet',
+            leger: true,
+            couleur: sv.accent,
+            onTap: () => _ouvrir(context, const ProjetsScreen()),
+          ),
       ],
     ];
   }
