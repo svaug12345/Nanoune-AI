@@ -3,6 +3,9 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.8.5
+- ✨ Version web : écran de chargement stylisé (pluie Matrix, logo qui respire, barre lumineuse, petits messages qui défilent) qui s'efface en fondu quand l'appli est prête.
+
 ## 1.8.4
 - 🗺️ Programme de 3e en **cartes** : bandeau coloré par matière, chapitres numérotés en grille (aperçu des notions), et une fiche par chapitre avec les 5 façons de le creuser avec l'IA.
 - 🧭 Menu de gauche : « Focus brevet » replié par défaut, « Projets » et « Récents » dépliés (chaque section se replie d'un clic).

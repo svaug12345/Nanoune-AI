@@ -25,9 +25,9 @@ Future<void> main() async {
   await demarrerServeur();
   SheetLogger.flush();
   runApp(const NanounApp());
-  // Web : on retire le message « Chargement… » de la page dès que l'appli s'affiche
-  // (y compris sur la page de connexion).
-  retirerChargement();
+  // Web : on retire l'écran de chargement de la page dès que la première image de
+  // l'appli est dessinée (y compris la page de connexion), en fondu.
+  WidgetsBinding.instance.addPostFrameCallback((_) => retirerChargement());
 }
 
 /// Avec un code d'accès : récupère l'ID de l'agent vocal (s'il n'est pas déjà réglé)
