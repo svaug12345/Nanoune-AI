@@ -9,6 +9,7 @@ import '../widgets/fichier_carte.dart';
 import '../widgets/photo_picker.dart';
 import 'cours_screen.dart' show dateFr;
 import '../widgets/colonne.dart';
+import '../widgets/avec_menu.dart';
 
 /// Les projets, comme dans l'appli Claude.
 ///
@@ -143,7 +144,7 @@ class _ProjetsScreenState extends State<ProjetsScreen> {
   }
 
   Future<void> _ouvrir(Projet p) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProjetScreen(projet: p)));
+    await pousser(context, ProjetScreen(projet: p)); // à droite du menu sur ordinateur
     _charger();
   }
 

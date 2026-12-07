@@ -54,6 +54,16 @@ async def main():
         await page.get_by_role('button', name="Vue d'ensemble avec l'IA").first.click()
         await page.wait_for_timeout(4000)
         await etat(page, 'après « Vue d’ensemble » (nouvelle conversation)')
+        # 1.8.1 : le menu « ⋯ » d'une conversation du menu de gauche agit vraiment.
+        await page.get_by_role('button', name='Options', exact=True).first.click()
+        await page.wait_for_timeout(1000)
+        await page.get_by_role('menuitem', name='Épingler').first.click()
+        await page.wait_for_timeout(2000)
+        await etat(page, 'après « Épingler » (doit montrer « Épinglées »)')
+        # 1.8.1 : une rubrique s'ouvre à droite du menu, qui reste visible.
+        await page.get_by_role('button', name='Langues').first.click()
+        await page.wait_for_timeout(2000)
+        await etat(page, 'rubrique Langues (le menu doit rester visible)')
         await nav.close()
 
 asyncio.run(main())

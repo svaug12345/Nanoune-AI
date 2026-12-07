@@ -15,6 +15,7 @@ import '../services/store.dart';
 import '../services/synchro.dart';
 import '../theme/sv_theme.dart';
 import '../widgets/app_drawer.dart';
+import '../widgets/avec_menu.dart';
 import '../widgets/conversation_menu.dart';
 import '../widgets/fichier_carte.dart';
 import '../widgets/matrix.dart';
@@ -154,7 +155,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// Menu latéral affiché en permanence sur grand écran (on peut le replier, comme dans Claude).
-  bool _menuVisible = true;
+  /// 1.8.1 : réglage partagé avec les rubriques (avec_menu.dart).
+  bool get _menuVisible => menuVisible.value;
 
   // ---- Dictée vocale (1.8.0) ----
   // Micro = dictée : ta voix s'écrit dans la zone de saisie, tu relis puis tu envoies.
@@ -284,7 +286,7 @@ class _ChatScreenState extends State<ChatScreen> {
         builder: (_) => VoiceScreen(cours: ctrl.cours),
       ));
 
-  void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
+  void _push(Widget w) => pousser(context, w); // à droite du menu sur ordinateur
 
   List<Widget> _suggestions() => [
         _Suggestion('🎙️', 'Parler au prof', _voice),
@@ -426,7 +428,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 tooltip: _menuVisible ? 'Masquer le menu' : 'Afficher le menu',
                 icon: const Icon(Icons.view_sidebar_outlined),
                 onPressed: () {
-                  setState(() => _menuVisible = !_menuVisible);
+                  setState(() => menuVisible.value = !menuVisible.value);
                   if (_menuVisible) Synchro.instance.synchroniser();
                 },
               )

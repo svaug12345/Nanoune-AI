@@ -14,6 +14,7 @@ import '../services/synchro.dart';
 import '../services/settings.dart';
 import '../services/store.dart';
 import '../theme/sv_theme.dart';
+import 'avec_menu.dart';
 import 'conversation_menu.dart';
 import 'matrix.dart';
 
@@ -73,14 +74,27 @@ class _AppDrawerState extends State<AppDrawer> {
     if (id != _ouverte && mounted) setState(() => _ouverte = id);
   }
 
-  /// Ferme le tiroir (rien à fermer quand le menu est permanent).
+  /// Ferme le tiroir (téléphone) ; sur ordinateur, revient à la page de discussion
+  /// si une rubrique était ouverte à droite du menu (on ne les empile pas).
   void _fermer(BuildContext context) {
-    if (!permanent) Navigator.of(context).pop();
+    final nav = Navigator.of(context);
+    if (!permanent) nav.pop();
+    nav.popUntil((r) => r.isFirst);
   }
 
+  /// Ouvre une rubrique. Sur ordinateur, elle remplace la précédente à droite du
+  /// menu, qui reste visible (voir avec_menu.dart).
   void _ouvrir(BuildContext context, Widget page) {
+    final nav = Navigator.of(context);
+    final large = ecranLarge(context);
     _fermer(context);
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    nav.push(large
+        ? PageRouteBuilder(
+            pageBuilder: (_, _, _) => AvecMenu(child: page),
+            transitionDuration: Duration.zero,
+            reverseTransitionDuration: Duration.zero,
+          )
+        : MaterialPageRoute(builder: (_) => page));
   }
 
   @override
@@ -182,10 +196,10 @@ class _AppDrawerState extends State<AppDrawer> {
     return ListView(padding: EdgeInsets.zero, children: [
       if (epinglees.isNotEmpty) ...[
         titre('Épinglées'),
-        for (final c in epinglees) _LigneConv(conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c)),
+        for (final c in epinglees) _LigneConv(key: ValueKey(c.id), conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c)),
       ],
       titre('Récents'),
-      for (final c in visibles) _LigneConv(conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c)),
+      for (final c in visibles) _LigneConv(key: ValueKey(c.id), conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c)),
       if (aDeplier)
         lien(_tout ? 'Réduire ↑' : 'Tout l\'historique (${recents.length + archivees.length}) ↓',
             () => setState(() => _tout = !_tout)),
@@ -193,16 +207,17 @@ class _AppDrawerState extends State<AppDrawer> {
         lien('${_archives ? '▾' : '▸'} Archivées (${archivees.length})', () => setState(() => _archives = !_archives)),
         if (_archives)
           for (final c in archivees)
-            _LigneConv(conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c), discrete: true),
+            _LigneConv(key: ValueKey(c.id), conv: c, ouverte: c.id == _ouverte, onOuvrir: () => _ouvrirConv(c), discrete: true),
       ],
       const SizedBox(height: 8),
     ]);
   }
 
   Future<void> _ouvrirConv(Conversation c) async {
+    final nav = Navigator.of(context);
     _fermer(context);
     if (c.vocal) {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => TranscriptScreen(conv: c)));
+      nav.push(MaterialPageRoute(builder: (_) => TranscriptScreen(conv: c)));
     } else {
       await ChatController.instance.ouvrir(c);
     }
@@ -217,7 +232,7 @@ class _LigneConv extends StatefulWidget {
   final bool ouverte;
   final bool discrete; // conversation archivée : affichée en plus pâle
   final VoidCallback onOuvrir;
-  const _LigneConv({required this.conv, required this.ouverte, required this.onOuvrir, this.discrete = false});
+  const _LigneConv({super.key, required this.conv, required this.ouverte, required this.onOuvrir, this.discrete = false});
 
   @override
   State<_LigneConv> createState() => _LigneConvState();
@@ -225,6 +240,11 @@ class _LigneConv extends StatefulWidget {
 
 class _LigneConvState extends State<_LigneConv> {
   bool _survol = false;
+  // 1.8.1 — CORRECTIF : quand le menu « ⋯ » s'ouvre, la souris quitte la ligne
+  // (elle passe sur le menu). Avant, le bouton « ⋯ » disparaissait alors… et un
+  // bouton qui n'existe plus ne reçoit pas le choix fait dans le menu : les actions
+  // ne faisaient rien. On garde donc le bouton tant que son menu est ouvert.
+  bool _menuOuvert = false;
 
   @override
   Widget build(BuildContext context) {
@@ -250,7 +270,7 @@ class _LigneConvState extends State<_LigneConv> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 14.5, color: widget.discrete ? sv.inkMuted : null)),
-        trailing: (_survol || widget.ouverte)
+        trailing: (_survol || widget.ouverte || _menuOuvert)
             ? PopupMenuButton<ActionConv>(
                 tooltip: 'Options',
                 icon: Icon(Icons.more_horiz, size: 19, color: sv.inkMuted),
@@ -258,7 +278,12 @@ class _LigneConvState extends State<_LigneConv> {
                 color: sv.surfaceRaised,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: sv.line)),
                 itemBuilder: (m) => entreesMenuConv(m, c),
-                onSelected: (a) => faireActionConv(context, c, a),
+                onOpened: () => setState(() => _menuOuvert = true),
+                onCanceled: () => setState(() => _menuOuvert = false),
+                onSelected: (a) {
+                  setState(() => _menuOuvert = false);
+                  faireActionConv(context, c, a);
+                },
               )
             : null,
         onTap: widget.onOuvrir,
