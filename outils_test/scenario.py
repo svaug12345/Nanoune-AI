@@ -59,10 +59,15 @@ async def main():
             await page.get_by_role('checkbox', name=m).first.click()
             await page.wait_for_timeout(1500)
             await page.screenshot(path=f'/tmp/captures/matiere-{i}.png')
+            # Image dans le journal (en base64, réduite) pour pouvoir la regarder sans artefact.
+            import base64
+            img = await page.screenshot(type='jpeg', quality=35, scale='css')
+            print('CAPTURE', m, base64.b64encode(img).decode(), flush=True)
         await etat(page, 'Programme : retour sur Maths')
         # Un chapitre se déplie, puis « Explique-moi » lance une conversation.
         await page.get_by_role('button', name='Arithmétique').first.click()
         await page.wait_for_timeout(1000)
+        await etat(page, 'chapitre Arithmétique déplié')
         await page.get_by_role('button', name='Explique-moi').first.click()
         await page.wait_for_timeout(4000)
         await etat(page, 'après « Explique-moi » (nouvelle conversation)')
