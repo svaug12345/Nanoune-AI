@@ -3,6 +3,9 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.9.6
+- 🧾 Journal : le serveur explique pourquoi un envoi vers la Google Sheet échoue (au lieu d'un simple « Failed to fetch » sur le web).
+
 ## 1.9.5
 - 📁 Menu : la ligne « Tous les projets » disparaît ; un petit « + » à droite de « Projets » sert à créer un projet.
 

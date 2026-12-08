@@ -203,17 +203,48 @@ function ajouterConso(coffre, montant) {
   return coffre.fetch('https://coffre/conso', { method: 'POST', body: JSON.stringify({ cout: montant }) });
 }
 
-/** Transmet les lignes du journal à la Google Sheet (Apps Script). */
+/**
+ * Transmet les lignes du journal à la Google Sheet (Apps Script).
+ *
+ * Tout est dans un try/catch : si l'envoi plante (adresse invalide, Google injoignable…),
+ * on renvoie quand même une réponse AVEC les en-têtes CORS. Sans ça, Cloudflare renvoie
+ * sa propre page d'erreur sans CORS et le navigateur n'affiche qu'un « Failed to fetch »
+ * qui ne dit rien de la vraie cause.
+ */
 async function relaisJournal(request, env) {
-  if (!env.SHEET_URL) return json({ ok: false, erreur: 'Journal non configuré' }, 200);
-  const r = await fetch(env.SHEET_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'text/plain;charset=utf-8' },
-    body: await request.text(),
-    redirect: 'follow',
-  });
-  const texte = await r.text();
-  return json({ ok: r.ok && texte.trim() === 'ok', reponse: texte.slice(0, 100) });
+  const adresse = (env.SHEET_URL || '').trim(); // un espace ou un retour à la ligne collé par erreur
+  if (!adresse) return json({ ok: false, erreur: 'Journal non configuré (secret SHEET_URL vide)' });
+  try {
+    const r = await fetch(adresse, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain;charset=utf-8' },
+      body: await request.text(),
+      redirect: 'follow',
+    });
+    const texte = await r.text();
+    const ok = r.ok && texte.trim() === 'ok';
+    return json({
+      ok,
+      // Le début de la réponse de Google : en cas d'échec, c'est elle qui dit pourquoi.
+      reponse: ok ? 'ok' : `HTTP ${r.status} — ${texte.slice(0, 150)}`,
+      ...(ok ? {} : { adresse: formeAdresse(adresse) }),
+    });
+  } catch (e) {
+    return json({ ok: false, erreur: `envoi impossible : ${e.message}`, adresse: formeAdresse(adresse) });
+  }
+}
+
+/**
+ * Décrit la forme de l'adresse du script sans la dévoiler (elle doit rester secrète) :
+ * aide à repérer une adresse de tableur au lieu de celle du script, un /exec manquant…
+ */
+function formeAdresse(a) {
+  const pb = [];
+  if (!a.startsWith('https://script.google.com/macros/s/')) pb.push('ne commence pas par https://script.google.com/macros/s/');
+  if (!a.split('?')[0].endsWith('/exec')) pb.push('ne finit pas par /exec');
+  if (a.includes('docs.google.com')) pb.push('c\'est l\'adresse du tableur, pas du script');
+  if (/\s/.test(a)) pb.push('contient un espace');
+  return pb.length ? `SHEET_URL ${pb.join(', ')}` : 'forme de SHEET_URL correcte';
 }
 
 /**

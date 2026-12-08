@@ -129,7 +129,9 @@ class Serveur {
       if (rep['ok'] == true) return null;
       // Le serveur renvoie le début de la réponse du script Google : c'est elle qui
       // dit ce qui ne va pas (page d'erreur, « refusé », script non déployé…).
-      final detail = (rep['erreur'] ?? rep['reponse'] ?? '').toString()
+      final detail = [rep['erreur'] ?? rep['reponse'] ?? '', rep['adresse'] ?? '']
+          .where((x) => x.toString().isNotEmpty)
+          .join(' — ') // + la forme de l'adresse du script (vérifiée par le serveur)
           .replaceAll(RegExp(r'<[^>]*>'), ' ') // une page HTML d'erreur : on garde le texte
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
