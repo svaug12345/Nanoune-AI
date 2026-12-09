@@ -9,18 +9,41 @@
  *    (photos, PDF…) dans un Durable Object « Coffre » qui a sa propre base SQLite.
  * 3. Relais du journal vers la Google Sheet (l'adresse du script reste secrète).
  *
- * Sécurité : chaque requête porte l'en-tête « X-Code ». Chaque code mène à un profil
- * (une personne), qui a son propre coffre (ses conversations, projets, fichiers) et
- * son propre plafond de dépense :
- *   - CODE_ACCES  → profil « nanon » (le code d'origine, ses données ne bougent pas) ;
- *   - CODES       → codes supplémentaires, en JSON : {"code-de-papa": "seb", "code-de-gaby": "gaby"}.
+ * 4. Comptes (1.10.0) : création de compte, connexion par adresse mail + mot de passe,
+ *    mot de passe oublié. Voir comptes.js (stockage, hachage) et pages.js (mails, page du lien).
  *
- * Secrets (posés par le robot GitHub, voir .github/workflows/worker.yml) :
+ * Sécurité : chaque requête dit qui elle est, de l'une de ces deux façons :
+ *   - « Authorization: Bearer <jeton> » : la session ouverte en se connectant à son compte
+ *     (adresse mail + mot de passe). C'est la nouvelle façon de faire ;
+ *   - « X-Code: <code> » : l'ancien code d'accès. Il continue de marcher tant que la
+ *     variable CODE_ACCES_ACTIF vaut "oui" (wrangler.toml), pour ne bloquer personne
+ *     pendant la transition.
+ * Dans les deux cas on arrive à un « coffre » (les conversations, projets, fichiers d'une
+ * personne) et à un plafond de dépense par jour :
+ *   - ADRESSES_AUTORISEES → les adresses mail qui ont le droit d'avoir un compte, et le
+ *     coffre de chacune : « adresse=coffre, adresse=coffre ». Exemple (fictif) :
+ *     « lea@exemple.fr=nanon, papa@exemple.fr=seb ». Sans « =coffre », un coffre neuf est créé.
+ *   - CODE_ACCES  → coffre « nanon » (le code d'origine) ;
+ *   - CODES       → codes supplémentaires, en JSON : {"code-de-papa": "seb"}.
+ *
+ * Secrets posés par le robot GitHub (.github/workflows/worker.yml) :
  *   ANTHROPIC_API_KEY, CODE_ACCES, CODES, ELEVENLABS_AGENT_ID, SHEET_URL
+ * Secrets posés à la main dans Cloudflare (ils restent en place à chaque déploiement) :
+ *   RESEND_API_KEY       clé du service d'envoi de mails (Resend)
+ *   ADRESSES_AUTORISEES  la liste ci-dessus (secret et non variable : le dépôt est public,
+ *                        les adresses de la famille n'ont pas à s'y trouver)
  * Variables (wrangler.toml) :
- *   PLAFOND_JOUR  plafond par défaut, en dollars par jour et par personne (0 = aucun)
- *   PLAFONDS      plafonds particuliers en JSON, ex. {"seb": 3}
+ *   PLAFOND_JOUR      plafond par défaut, en dollars par jour et par compte (0 = aucun)
+ *   PLAFONDS          plafonds particuliers en JSON, par adresse mail ou par coffre
+ *   CODE_ACCES_ACTIF  "oui" tant que l'ancien code d'accès doit marcher, "non" ensuite
+ *   EXPEDITEUR        l'expéditeur des mails
+ *   URL_APPLI         adresse de la version web (bouton à la fin du changement de mot de passe)
  */
+import { Comptes, MDP_MIN, MDP_MAX } from './comptes.js';
+import { envoyerMail, mailCode, mailLien, pageFormulaire, pageLienMort, pageReussite } from './pages.js';
+
+// Cloudflare a besoin que les deux Durable Objects soient exportés depuis ce fichier.
+export { Comptes };
 
 // Tarifs en dollars par million de jetons [entrée, sortie]. Le cache : écriture 5 min 1,25×,
 // écriture 1 h 2×, lecture 0,1× du prix d'entrée.
@@ -55,7 +78,7 @@ function cout(usage, modele) {
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type, x-code, anthropic-version, anthropic-beta',
+  'Access-Control-Allow-Headers': 'content-type, authorization, x-code, anthropic-version, anthropic-beta',
   'Access-Control-Expose-Headers': 'x-depense-jour',
   'Access-Control-Max-Age': '86400',
 };
@@ -70,20 +93,41 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '/ping') return json({ ok: true, service: 'Nanoune AI' });
 
-    // Code d'accès → profil de la personne (null si le code est inconnu).
-    const profil = profilDuCode(request.headers.get('x-code'), env);
-    if (!profil) return json({ erreur: 'Code d\'accès incorrect.' }, 401);
+    // Comptes : création, connexion, mot de passe oublié (pas besoin d'être déjà connecté).
+    if (url.pathname.startsWith('/compte/')) {
+      try {
+        return await routesCompte(request, env, ctx, url);
+      } catch (e) {
+        // Demande mal formée ou panne : on répond proprement (avec les en-têtes CORS),
+        // sans détail technique.
+        console.error('Erreur /compte :', e.message);
+        return json({ erreur: 'Demande refusée. Réessaie dans un moment.' }, 500);
+      }
+    }
 
-    // Un « coffre » par personne : le nom du profil désigne toujours le même coffre.
-    const coffre = env.COFFRE.get(env.COFFRE.idFromName(profil));
-    const plafond = plafondDe(profil, env);
+    // Qui fait la demande ? (session d'un compte, ou ancien code d'accès)
+    const qui = await identifier(request, env);
+    if (!qui) {
+      // « session: true » dit à l'appli de renvoyer vers l'écran de connexion.
+      return request.headers.get('authorization')
+        ? json({ erreur: 'Session expirée. Reconnecte-toi.', session: true }, 401)
+        : json({ erreur: 'Code d\'accès incorrect.' }, 401);
+    }
+
+    // Un « coffre » par personne : le même nom désigne toujours le même coffre.
+    // La dépense du jour est comptée dans le coffre : comme un compte = un coffre,
+    // le plafond s'applique bien par compte, téléphone et web confondus.
+    const coffre = env.COFFRE.get(env.COFFRE.idFromName(qui.profil));
+    const plafond = plafondDe(qui, env);
 
     if (url.pathname === '/claude' && request.method === 'POST') return relaisClaude(request, env, ctx, coffre, plafond);
-    if (url.pathname === '/log' && request.method === 'POST') return relaisJournal(request, env);
+    if (url.pathname === '/log' && request.method === 'POST') return relaisJournal(request, env, qui);
     if (url.pathname === '/config') {
       const etat = await (await coffre.fetch('https://coffre/conso')).json();
       return json({
-        profil,
+        profil: qui.profil,
+        compte: qui.compte, // l'adresse mail du compte ('' avec l'ancien code d'accès)
+        prenom: qui.prenom,
         agentId: env.ELEVENLABS_AGENT_ID || '',
         plafond,
         depenseJour: etat.cout || 0,
@@ -97,7 +141,7 @@ export default {
   },
 };
 
-/** Profil associé à un code d'accès, ou null. */
+/** Coffre (« profil ») associé à un ancien code d'accès, ou null. */
 function profilDuCode(code, env) {
   if (!code) return null;
   if (env.CODE_ACCES && code === env.CODE_ACCES) return 'nanon';
@@ -110,13 +154,192 @@ function profilDuCode(code, env) {
   return null;
 }
 
-/** Plafond de dépense par jour d'un profil (dollars, 0 = aucun). */
-function plafondDe(profil, env) {
+/**
+ * Les adresses autorisées à avoir un compte, avec le coffre de chacune.
+ * Format du secret ADRESSES_AUTORISEES : « adresse=coffre », séparés par des virgules,
+ * des points-virgules ou des retours à la ligne. Pas de guillemets (pratique au téléphone).
+ * Majuscules et minuscules ne comptent pas. Sans « =coffre », le coffre porte un nom
+ * tiré de l'adresse. Deux adresses ne peuvent pas partager un coffre (sinon elles
+ * partageraient aussi le plafond de dépense) : la deuxième est ignorée.
+ */
+function adressesAutorisees(env) {
+  const liste = new Map();
+  const pris = new Set();
+  for (const morceau of String(env.ADRESSES_AUTORISEES || '').split(/[,;\n]+/)) {
+    const [adresse, nom] = morceau.split('=').map((x) => x.trim().toLowerCase());
+    if (!adresse || !adresse.includes('@')) continue;
+    const coffre = nom || `m-${adresse.replace(/[^a-z0-9]+/g, '-')}`.slice(0, 60);
+    if (!/^[a-z0-9-]{1,60}$/.test(coffre) || pris.has(coffre) || liste.has(adresse)) continue;
+    pris.add(coffre);
+    liste.set(adresse, coffre);
+  }
+  return liste;
+}
+
+/** Met une adresse mail sous sa forme de référence : sans espaces, en minuscules. */
+const normaliser = (email) => String(email || '').trim().toLowerCase();
+
+/** Le Durable Object des comptes (un seul pour tout le monde). */
+const objetComptes = (env) => env.COMPTES.get(env.COMPTES.idFromName('comptes'));
+
+/** Appelle une action du Durable Object des comptes : renvoie { status, data }. */
+async function appelComptes(env, action, data) {
+  const r = await objetComptes(env).fetch(`https://comptes/${action}`, { method: 'POST', body: JSON.stringify(data) });
+  return { status: r.status, data: await r.json() };
+}
+
+/**
+ * Identifie l'auteur d'une requête : { profil (nom du coffre), compte (adresse mail), prenom }.
+ * Renvoie null si rien n'est valable.
+ */
+async function identifier(request, env) {
+  const auth = request.headers.get('authorization') || '';
+  if (auth.toLowerCase().startsWith('bearer ')) {
+    const { status, data } = await appelComptes(env, 'session', { jeton: auth.slice(7).trim() });
+    if (status !== 200) return null;
+    // L'adresse doit toujours être dans la liste : la retirer coupe l'accès tout de suite.
+    const profil = adressesAutorisees(env).get(data.email);
+    if (!profil) return null;
+    // Prénom affiché : le nom du coffre (« nanon ») ou, à défaut, le début de l'adresse.
+    const prenom = profil.startsWith('m-') ? data.email.split(/[@._+-]/)[0] : profil;
+    return { profil, compte: data.email, prenom };
+  }
+  // Ancien code d'accès, tant qu'il n'est pas coupé.
+  if ((env.CODE_ACCES_ACTIF || 'oui').toLowerCase() === 'non') return null;
+  const profil = profilDuCode(request.headers.get('x-code'), env);
+  return profil ? { profil, compte: '', prenom: profil } : null;
+}
+
+/** Plafond de dépense par jour (dollars, 0 = aucun) : par adresse mail, sinon par coffre, sinon PLAFOND_JOUR. */
+function plafondDe(qui, env) {
   try {
     const p = JSON.parse(env.PLAFONDS || '{}');
-    if (p[profil] !== undefined) return Number(p[profil]) || 0;
+    for (const cle of [qui.compte, qui.profil]) {
+      if (cle && p[cle] !== undefined) return Number(p[cle]) || 0;
+    }
   } catch (_) {}
   return Number(env.PLAFOND_JOUR || 0);
+}
+
+/**
+ * Les routes « /compte/… » : tout ce qui concerne la connexion.
+ *
+ *   POST /compte/creer          { email, motDePasse }  → envoie un code à 6 chiffres par mail
+ *   POST /compte/confirmer      { email, code }        → crée le compte, renvoie une session
+ *   POST /compte/connexion      { email, motDePasse }  → renvoie une session { jeton, expire, email }
+ *   POST /compte/deconnexion    (avec le jeton)        → ferme la session
+ *   POST /compte/oubli          { email }              → envoie le lien par mail
+ *   GET  /compte/reinitialiser?jeton=…                 → la page du lien
+ *   POST /compte/reinitialiser  (formulaire de la page) → change le mot de passe
+ */
+async function routesCompte(request, env, ctx, url) {
+  const route = url.pathname.slice('/compte/'.length);
+
+  // ---- La page ouverte en touchant le lien du mail ----
+  // L'afficher ne « consomme » pas le lien (certaines messageries ouvrent les liens
+  // toutes seules pour les vérifier) : il n'est consommé qu'en validant le formulaire.
+  if (route === 'reinitialiser' && request.method === 'GET') {
+    const jeton = url.searchParams.get('jeton') || '';
+    const { data } = await appelComptes(env, 'lien', { jeton });
+    return data.valide ? pageFormulaire(jeton) : pageLienMort();
+  }
+  if (request.method !== 'POST') return json({ erreur: 'introuvable' }, 404);
+
+  // Frein par appareil (adresse IP) sur toutes ces routes.
+  const ip = request.headers.get('cf-connecting-ip') || 'inconnue';
+  if ((await appelComptes(env, 'ip', { ip })).data.trop) {
+    return json({ erreur: 'Trop de demandes. Réessaie dans quelques minutes.' }, 429);
+  }
+
+  // ---- Le formulaire de la page du lien ----
+  if (route === 'reinitialiser') {
+    const f = await request.formData();
+    const jeton = String(f.get('jeton') || '');
+    const mdp = String(f.get('motDePasse') || '');
+    if (!(await appelComptes(env, 'lien', { jeton })).data.valide) return pageLienMort();
+    const souci = mdp !== String(f.get('confirmation') || '') ? 'Les deux mots de passe ne sont pas identiques.' : soucisMotDePasse(mdp);
+    if (souci) return pageFormulaire(jeton, souci); // le lien reste valable pour réessayer
+    const { status } = await appelComptes(env, 'reinitialiser', { jeton, motDePasse: mdp });
+    return status === 200 ? pageReussite(env) : pageLienMort();
+  }
+
+  if (route === 'deconnexion') {
+    const auth = request.headers.get('authorization') || '';
+    await appelComptes(env, 'deconnexion', { jeton: auth.slice(7).trim() });
+    return json({ ok: true });
+  }
+
+  let d;
+  try {
+    d = await request.json();
+  } catch (_) {
+    d = null;
+  }
+  if (!d || typeof d !== 'object') return json({ erreur: 'Demande illisible.' }, 400);
+  const email = normaliser(d.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return json({ erreur: 'Cette adresse mail n\'a pas l\'air valable.' }, 400);
+  }
+  const autorisee = adressesAutorisees(env).has(email);
+
+  if (route === 'creer') {
+    // Seules les adresses de la liste peuvent créer un compte.
+    if (!autorisee) return json({ erreur: 'Cette adresse n\'est pas autorisée à créer un compte.' }, 403);
+    const souci = soucisMotDePasse(String(d.motDePasse || ''), email);
+    if (souci) return json({ erreur: souci }, 400);
+    if (!env.RESEND_API_KEY) return json({ erreur: 'L\'envoi de mails n\'est pas encore réglé sur le serveur.' }, 503);
+    const { status, data } = await appelComptes(env, 'creer', { email, motDePasse: String(d.motDePasse) });
+    if (status !== 200) return json(data, status);
+    const m = mailCode(data.code);
+    const echec = await envoyerMail(env, email, m.sujet, m.texte, m.html);
+    if (echec) {
+      console.error('Mail non envoyé :', echec); // visible dans les journaux Cloudflare
+      return json({ erreur: 'Le mail n\'a pas pu être envoyé. Réessaie dans un moment.' }, 502);
+    }
+    return json({ ok: true });
+  }
+
+  if (route === 'confirmer') {
+    if (!autorisee) return json({ erreur: 'Cette adresse n\'est pas autorisée à créer un compte.' }, 403);
+    const { status, data } = await appelComptes(env, 'confirmer', { email, code: String(d.code || '') });
+    return json(data, status);
+  }
+
+  if (route === 'connexion') {
+    const { status, data } = await appelComptes(env, 'connexion', { email, motDePasse: String(d.motDePasse || '').slice(0, MDP_MAX) });
+    // Compte existant mais adresse retirée de la liste : même réponse qu'un mauvais mot de passe.
+    if (status === 200 && !autorisee) {
+      await appelComptes(env, 'deconnexion', { jeton: data.jeton });
+      return json({ erreur: 'Adresse mail ou mot de passe incorrect.' }, 401);
+    }
+    return json(data, status);
+  }
+
+  if (route === 'oubli') {
+    if (!env.RESEND_API_KEY) return json({ erreur: 'L\'envoi de mails n\'est pas encore réglé sur le serveur.' }, 503);
+    // Toujours la même réponse, que le compte existe ou non (on ne révèle rien).
+    // Le mail part « en arrière-plan » : la réponse arrive aussi vite dans les deux cas.
+    if (autorisee) {
+      ctx.waitUntil((async () => {
+        const { data } = await appelComptes(env, 'oubli', { email });
+        if (!data.jeton) return;
+        const m = mailLien(`${url.origin}/compte/reinitialiser?jeton=${data.jeton}`);
+        const echec = await envoyerMail(env, email, m.sujet, m.texte, m.html);
+        if (echec) console.error('Mail non envoyé :', echec);
+      })());
+    }
+    return json({ ok: true });
+  }
+
+  return json({ erreur: 'introuvable' }, 404);
+}
+
+/** Message si le mot de passe ne convient pas, sinon null. */
+function soucisMotDePasse(mdp, email = '') {
+  if (mdp.length < MDP_MIN) return `Le mot de passe doit faire au moins ${MDP_MIN} caractères.`;
+  if (mdp.length > MDP_MAX) return 'Ce mot de passe est trop long.';
+  if (email && mdp.toLowerCase() === email) return 'Le mot de passe ne doit pas être ton adresse mail.';
+  return null;
 }
 
 /** Envoie la requête à l'API Claude avec la clé du serveur, et compte ce qu'elle coûte. */
@@ -206,19 +429,27 @@ function ajouterConso(coffre, montant) {
 /**
  * Transmet les lignes du journal à la Google Sheet (Apps Script).
  *
+ * Chaque ligne est rattachée au compte : c'est le serveur qui écrit l'adresse mail
+ * (colonne « Compte »), d'après la session. L'appli ne peut donc pas se tromper de
+ * compte ni se faire passer pour un autre.
+ *
  * Tout est dans un try/catch : si l'envoi plante (adresse invalide, Google injoignable…),
  * on renvoie quand même une réponse AVEC les en-têtes CORS. Sans ça, Cloudflare renvoie
  * sa propre page d'erreur sans CORS et le navigateur n'affiche qu'un « Failed to fetch »
  * qui ne dit rien de la vraie cause.
  */
-async function relaisJournal(request, env) {
+async function relaisJournal(request, env, qui) {
   const adresse = (env.SHEET_URL || '').trim(); // un espace ou un retour à la ligne collé par erreur
   if (!adresse) return json({ ok: false, erreur: 'Journal non configuré (secret SHEET_URL vide)' });
   try {
+    const corps = JSON.parse(await request.text());
+    // Avec l'ancien code d'accès il n'y a pas d'adresse : on note le coffre, pour s'y retrouver.
+    const compte = qui.compte || `${qui.profil} (code d'accès)`;
+    corps.rows = (corps.rows || []).map((ligne) => ({ ...ligne, compte }));
     const r = await fetch(adresse, {
       method: 'POST',
       headers: { 'content-type': 'text/plain;charset=utf-8' },
-      body: await request.text(),
+      body: JSON.stringify(corps),
       redirect: 'follow',
     });
     const texte = await r.text();

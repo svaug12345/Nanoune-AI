@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import 'conso.dart';
@@ -9,8 +10,12 @@ import 'settings.dart';
 
 /// Envoie chaque échange vers une Google Sheet (via un script Apps Script).
 /// Si l'envoi échoue (pas de réseau…), l'échange est gardé dans une file
-/// et renvoyé plus tard. Avec un code d'accès, l'envoi passe par le serveur
+/// et renvoyé plus tard. Quand on est connecté, l'envoi passe par le serveur
 /// (l'adresse du script reste alors secrète, même pour la version web).
+///
+/// 1.10.0 : chaque ligne est rattachée au compte. C'est le serveur qui écrit
+/// l'adresse mail du compte dans la colonne « Compte » (d'après la session) ;
+/// l'appli indique seulement d'où vient la ligne (« android » ou « web »).
 class SheetLogger {
   static const _file = 'logs_en_attente.jsonl';
 
@@ -27,6 +32,9 @@ class SheetLogger {
     if (t == null) return 0;
     return t.split('\n').where((l) => l.trim().isNotEmpty).length;
   }
+
+  /// D'où part la ligne : colonne « Appareil » du journal.
+  static const _appareil = kIsWeb ? 'web' : 'android';
 
   static bool get _actif => Serveur.actif || Settings.instance.sheetUrl.isNotEmpty;
 
@@ -58,6 +66,7 @@ class SheetLogger {
       'modele': modele,
       'contexte': contexte,
       'pieces': pieces,
+      'appareil': _appareil,
       'cout_jour_usd': double.parse((await Conso.aujourdhui()).toStringAsFixed(4)), // cumul du jour sur le téléphone
     };
     // Copie locale systématique (journal complet sur le téléphone).
@@ -91,6 +100,7 @@ class SheetLogger {
         'reponse': '✅ La connexion fonctionne',
         'tokens_entree': '',
         'tokens_sortie': '',
+        'appareil': _appareil,
       }
     ]);
     if (!ok) return derniereErreur.isEmpty ? 'échec de l\'envoi' : derniereErreur;

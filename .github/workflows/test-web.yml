@@ -1,13 +1,13 @@
 # Test de bout en bout de la version web, SANS appeler la vraie API Claude :
 # un faux Claude (outils_test/faux_claude.py) répond, le vrai serveur (worker/) tourne en local.
-# Se lance sur les branches « test-… ».
+# Se lance sur les branches « test-… » et « connexion-… ».
 # 1.8.0 : un 2e travail compile aussi l'APK Android (sans la signer ni la publier),
 # pour vérifier le code Kotlin (dictée vocale) avant de fusionner.
 name: Test web Nanoune AI
 
 on:
   push:
-    branches: ['test-**']
+    branches: ['test-**', 'connexion-**']
 
 jobs:
   test:
@@ -23,18 +23,28 @@ jobs:
         run: |
           flutter pub get
           flutter build web --release --base-href / --dart-define=SERVEUR=http://127.0.0.1:8787
-      - name: Lancer faux Claude, worker local et la page
+      # 1.10.0 : le relais est testé sur une COPIE branchée sur de faux services
+      # (faux Claude, faux Resend pour les mails, fausse Google Sheet) : voir outils_test/.
+      - name: Lancer les faux services et la page
         run: |
           python3 outils_test/faux_claude.py > /tmp/faux.log 2>&1 &
-          cd worker
-          sed -i "s#https://api.anthropic.com/v1/messages#http://127.0.0.1:8799/v1/messages#" src/index.js
-          printf 'CODE_ACCES=test\nANTHROPIC_API_KEY=x\n' > .dev.vars
-          npx -y wrangler@4 dev --port 8787 > /tmp/worker.log 2>&1 &
-          cd ../build/web && python3 -m http.server 8080 > /tmp/page.log 2>&1 &
-          sleep 25
-          curl -s http://127.0.0.1:8787/ping
-      - name: Scénario
+          python3 outils_test/faux_services.py > /tmp/services.log 2>&1 &
+          cd build/web && python3 -m http.server 8080 > /tmp/page.log 2>&1 &
+      - name: Relais — comptes, mot de passe oublié, lien expiré, journal, plafond
         run: |
+          # Lien « mot de passe oublié » raccourci à 6 secondes pour tester l'expiration.
+          sh outils_test/preparer_worker.sh /tmp/relais-1 6
+          (cd /tmp/relais-1 && npx -y wrangler@4 dev --port 8787 > /tmp/worker-1.log 2>&1 &)
+          for i in $(seq 1 60); do curl -s http://127.0.0.1:8787/ping && break; sleep 1; done
+          python3 outils_test/test_comptes.py 6
+          pkill -f "wrangler" || true; pkill -f "workerd" || true; sleep 2
+      - name: Scénario dans le navigateur (relais remis à neuf)
+        run: |
+          pkill -f faux_services.py || true
+          python3 outils_test/faux_services.py > /tmp/services-2.log 2>&1 &
+          sh outils_test/preparer_worker.sh /tmp/relais-2
+          (cd /tmp/relais-2 && npx -y wrangler@4 dev --port 8787 > /tmp/worker.log 2>&1 &)
+          for i in $(seq 1 60); do curl -s http://127.0.0.1:8787/ping && break; sleep 1; done
           pip install -q playwright
           python -m playwright install --with-deps chromium > /dev/null
           python3 outils_test/scenario.py http://127.0.0.1:8080/
@@ -42,7 +52,9 @@ jobs:
         if: always()
         run: |
           echo '--- faux Claude'; cat /tmp/faux.log
-          echo '--- worker'; tail -50 /tmp/worker.log
+          echo '--- faux Resend et fausse Sheet'; cat /tmp/services.log /tmp/services-2.log || true
+          echo '--- relais (tests des comptes)'; tail -80 /tmp/worker-1.log || true
+          echo '--- relais (scénario)'; tail -50 /tmp/worker.log
       # Captures d'écran prises par le scénario (pour voir ce qui s'affiche vraiment).
       - name: Captures
         if: always()

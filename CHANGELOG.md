@@ -3,6 +3,13 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.10.0
+- 🔐 Une vraie connexion : crée ton compte avec ton adresse mail et un mot de passe (un code reçu par mail vérifie que l'adresse est la tienne), sur le téléphone comme sur le web.
+- 📧 Mot de passe oublié : un lien arrive par mail, valable 15 minutes et utilisable une seule fois.
+- 🔑 L'ancien code d'accès marche encore pour le moment (« J'ai un code d'accès ») ; tes conversations sont les mêmes avec ton compte.
+- 🧾 Journal et plafond de dépense : chaque ligne et chaque plafond sont rattachés au compte (adresse mail).
+- ⚙️ Réglages : le compte connecté est affiché, avec un bouton « Se déconnecter ».
+
 ## 1.9.6
 - 🧾 Journal : le serveur explique pourquoi un envoi vers la Google Sheet échoue (au lieu d'un simple « Failed to fetch » sur le web).
 

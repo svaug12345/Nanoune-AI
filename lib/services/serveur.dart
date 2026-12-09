@@ -12,20 +12,40 @@ import 'settings.dart';
 /// pour les retrouver sur le téléphone ET sur le web, applique le plafond de
 /// dépense et relaie le journal vers la Google Sheet.
 ///
-/// Chaque requête porte le code d'accès dans l'en-tête « X-Code ».
+/// Chaque requête dit qui elle est :
+/// - avec un compte (1.10.0) : l'en-tête « Authorization: Bearer » suivi du jeton de session ;
+/// - sinon, avec l'ancien code d'accès : l'en-tête « X-Code ».
 class Serveur {
-  /// Le serveur est utilisé dès qu'un code d'accès est saisi.
-  static bool get actif => Settings.instance.code.isNotEmpty;
+  /// Le serveur est utilisé dès qu'on est connecté (compte, ou ancien code d'accès).
+  static bool get actif => Settings.instance.jeton.isNotEmpty || Settings.instance.code.isNotEmpty;
+
+  /// Appelé quand le serveur ne reconnaît plus la session (expirée, mot de passe changé
+  /// ailleurs…) : main.dart y branche le retour à l'écran de connexion.
+  static void Function()? surSessionExpiree;
+
+  /// À appeler dès qu'une réponse 401 arrive alors qu'on avait une session.
+  static void sessionRefusee() {
+    if (Settings.instance.jeton.isEmpty) return;
+    surSessionExpiree?.call();
+  }
 
   static Uri _u(String chemin, [Map<String, String>? params]) =>
       Uri.parse('${Settings.instance.serveur}$chemin').replace(queryParameters: params);
 
-  static Map<String, String> get _entetes => {'x-code': Settings.instance.code};
+  static Map<String, String> get _entetes => Settings.instance.jeton.isNotEmpty
+      ? {'authorization': 'Bearer ${Settings.instance.jeton}'}
+      : {'x-code': Settings.instance.code};
 
   /// Lève une exception lisible si le serveur répond une erreur.
   static void _verifier(http.Response r) {
     if (r.statusCode == 200) return;
-    if (r.statusCode == 401) throw ServeurException('Code d\'accès incorrect.');
+    if (r.statusCode == 401) {
+      if (Settings.instance.jeton.isNotEmpty) {
+        sessionRefusee();
+        throw ServeurException('Session expirée. Reconnecte-toi.');
+      }
+      throw ServeurException('Code d\'accès incorrect.');
+    }
     String detail = '';
     try {
       detail = jsonDecode(utf8.decode(r.bodyBytes))['erreur'] ?? '';
@@ -47,6 +67,59 @@ class Serveur {
     final r = await _get('/config');
     _verifier(r);
     return Map<String, dynamic>.from(jsonDecode(utf8.decode(r.bodyBytes)));
+  }
+
+  // ---- Compte : création, connexion, mot de passe oublié (1.10.0) ----
+
+  /// Envoie une demande « /compte/… » et renvoie la réponse du serveur.
+  /// Lève une [ServeurException] avec le message du serveur en cas de refus.
+  static Future<Map<String, dynamic>> _compte(String route, Map<String, dynamic> corps) async {
+    final c = creerClient();
+    try {
+      final r = await c
+          .post(_u('/compte/$route'), headers: {'content-type': 'application/json'}, body: jsonEncode(corps))
+          .timeout(const Duration(seconds: 30));
+      Map<String, dynamic> rep = {};
+      try {
+        rep = Map<String, dynamic>.from(jsonDecode(utf8.decode(r.bodyBytes)));
+      } catch (_) {}
+      if (r.statusCode == 200) return rep;
+      throw ServeurException((rep['erreur'] ?? 'Erreur du serveur (${r.statusCode}).').toString());
+    } on ServeurException {
+      rethrow;
+    } catch (_) {
+      throw ServeurException('Serveur injoignable. Vérifie ta connexion Internet.');
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Création de compte, étape 1 : le serveur envoie un code à 6 chiffres par mail.
+  static Future<void> creerCompte(String email, String motDePasse) =>
+      _compte('creer', {'email': email, 'motDePasse': motDePasse});
+
+  /// Création de compte, étape 2 : le code reçu par mail. Renvoie {jeton, email, expire}.
+  static Future<Map<String, dynamic>> confirmerCompte(String email, String code) =>
+      _compte('confirmer', {'email': email, 'code': code});
+
+  /// Connexion. Renvoie {jeton, email, expire}.
+  static Future<Map<String, dynamic>> connexion(String email, String motDePasse) =>
+      _compte('connexion', {'email': email, 'motDePasse': motDePasse});
+
+  /// Demande le mail « mot de passe oublié » (le serveur répond toujours pareil).
+  static Future<void> motDePasseOublie(String email) => _compte('oubli', {'email': email});
+
+  /// Ferme la session côté serveur (le jeton ne vaudra plus rien). Sans réseau, tant pis :
+  /// la session finira par expirer toute seule.
+  static Future<void> deconnexion() async {
+    if (Settings.instance.jeton.isEmpty) return;
+    final c = creerClient();
+    try {
+      await c.post(_u('/compte/deconnexion'), headers: _entetes).timeout(const Duration(seconds: 10));
+    } catch (_) {
+    } finally {
+      c.close();
+    }
   }
 
   // ---- Claude (via le relais) ----
@@ -123,7 +196,10 @@ class Serveur {
       final r = await c
           .post(_u('/log'), headers: {..._entetes, 'content-type': 'application/json'}, body: jsonEncode({'rows': lignes}))
           .timeout(const Duration(seconds: 30));
-      if (r.statusCode == 401) return 'code d\'accès refusé par le serveur';
+      if (r.statusCode == 401) {
+        sessionRefusee();
+        return Settings.instance.jeton.isNotEmpty ? 'session expirée' : 'code d\'accès refusé par le serveur';
+      }
       if (r.statusCode != 200) return 'le serveur a répondu ${r.statusCode}';
       final rep = jsonDecode(utf8.decode(r.bodyBytes));
       if (rep['ok'] == true) return null;

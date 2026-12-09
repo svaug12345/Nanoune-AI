@@ -18,15 +18,38 @@ Le **[+]** ouvre : Appareil photo, Photos, Fichiers (PDF, textes, images), Proje
 
 ## Version web et synchronisation (1.7.0)
 
-- **Version web** : https://baiji.fr/Nanoune-AI/ (publiée par le robot `.github/workflows/web.yml` sur GitHub Pages). Nanon tape son **code d'accès** une fois par appareil.
+- **Version web** : https://baiji.fr/Nanoune-AI/ (publiée par le robot `.github/workflows/web.yml` sur GitHub Pages). Nanon se connecte avec **son compte** (adresse mail + mot de passe), une fois par appareil.
 - **Serveur** (`worker/`, Cloudflare Worker + Durable Object SQLite, déployé par `.github/workflows/worker.yml`) :
   - garde la clé Claude (jamais dans l'appli ni dans la page web) ;
   - stocke conversations, projets, cours, photos et fichiers, pour les retrouver sur tous les appareils ;
   - applique le **plafond de dépense par jour**, commun au téléphone et au web (`PLAFOND_JOUR` dans `worker/wrangler.toml`) ;
   - relaie le journal vers la Google Sheet.
 - **Synchronisation** (`lib/services/synchro.dart`) : chaque modification est envoyée au serveur ; au démarrage, à l'ouverture du menu et toutes les 2 minutes, l'appli récupère ce qui a changé ailleurs. Sans réseau, tout reste en file d'attente.
-- Sans code d'accès, l'appli Android fonctionne comme avant (clé Claude saisie dans ⚙️, données sur le téléphone seulement).
-- Secrets GitHub du serveur : `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY`, `CODE_ACCES`, `ELEVENLABS_AGENT_ID`, `SHEET_URL`.
+- Sans compte ni code d'accès, une appli Android déjà réglée avec une clé Claude continue de fonctionner comme avant (données sur le téléphone seulement).
+- Secrets GitHub du serveur : `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY`, `CODE_ACCES`, `CODES`, `ELEVENLABS_AGENT_ID`, `SHEET_URL`.
+
+## Connexion par compte (1.10.0)
+
+Chacun se connecte avec **son adresse mail et un mot de passe**, sur le téléphone comme sur le web. Tout est géré par le serveur (`worker/`) :
+
+- **Créer un compte** : seules les adresses de la liste `ADRESSES_AUTORISEES` le peuvent. Un code à 6 chiffres est envoyé par mail (service Resend, expéditeur `noreply@baiji.fr`) pour vérifier que l'adresse appartient bien à la personne.
+- **Mot de passe oublié** : un lien arrive par mail, valable 15 minutes, utilisable une seule fois. Il ouvre une page du serveur où l'on choisit le nouveau mot de passe ; tous les appareils sont alors déconnectés.
+- **Stockage** : les comptes sont dans un Durable Object Cloudflare « Comptes » avec sa base SQLite (`worker/src/comptes.js`). Les mots de passe sont hachés avec **scrypt** (jamais en clair) ; les jetons de session et de lien ne sont gardés que sous forme d'empreinte.
+- **Session** : un jeton aléatoire, gardé chiffré sur l'appareil, valable 30 jours (prolongé tant qu'on se sert de l'appli).
+- **Freins** : 8 mauvais mots de passe par quart d'heure et par adresse, 4 mails par heure et par adresse, 40 mails par jour en tout.
+- **Journal et plafond** : chaque ligne du journal porte l'adresse du compte (colonne « Compte », écrite par le serveur) et l'appareil (« android » ou « web ») ; le plafond de dépense par jour s'applique par compte.
+- **Ancien code d'accès** : il marche encore tant que `CODE_ACCES_ACTIF = "oui"` dans `worker/wrangler.toml` (bouton « J'ai un code d'accès » sur l'écran de connexion).
+
+Réglages à poser à la main dans Cloudflare (Workers > nanoune-ai > Settings > Variables and Secrets), en type « Secret » :
+
+| Secret | Contenu |
+|---|---|
+| `RESEND_API_KEY` | la clé API Resend (envoi des mails) |
+| `ADRESSES_AUTORISEES` | qui peut avoir un compte, et son coffre : `adresse=coffre, adresse=coffre` (sans guillemets ; majuscules indifférentes). Le coffre est le nom sous lequel les conversations sont rangées : `nanon` pour Nanon, pour qu'elle retrouve tout. |
+
+Pour **ajouter ou retirer quelqu'un** : modifier le secret `ADRESSES_AUTORISEES` dans Cloudflare (il faut retaper la liste entière : un secret ne se relit pas). L'effet est immédiat, sans redéploiement ; retirer une adresse coupe aussi son accès.
+
+Tests (sans rien appeler de réel) : `outils_test/test_comptes.py` (le serveur) et `outils_test/scenario.py` (l'appli web dans un navigateur), lancés par `.github/workflows/test-web.yml`.
 
 ## Le programme en mémoire
 
@@ -95,6 +118,8 @@ lib/
   services/sheet_logger.dart envoi des logs vers la Google Sheet
   services/store.dart        cours, conversations, projets et fichiers stockés sur le téléphone
   services/serveur.dart      appels au serveur (worker/)
+  services/compte.dart       ouverture et fermeture de session sur l'appareil
+  screens/connexion_screen.dart  écran de connexion (compte, création, mot de passe oublié)
   services/synchro.dart      synchronisation téléphone / web
   services/medias.dart       photos et fichiers (références « m:… »)
   services/plateforme/       stockage et client HTTP (téléphone ou navigateur)
@@ -110,5 +135,9 @@ lib/
   widgets/splash.dart        écran de lancement
 assets/icon/                 logo et icône (régénérer : dart run flutter_launcher_icons)
 google-sheet/Code.gs         script à coller dans la Google Sheet
+worker/src/index.js          serveur : relais Claude, journal, coffres, routes /compte/…
+worker/src/comptes.js        comptes, mots de passe hachés, sessions, liens à usage unique
+worker/src/pages.js          mails (Resend) et page « nouveau mot de passe »
+outils_test/                 faux services et tests (serveur et appli web)
 version-web/                 première version (appli web + serveur Node)
 ```
