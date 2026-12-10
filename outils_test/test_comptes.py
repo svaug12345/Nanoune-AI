@@ -1,4 +1,5 @@
-# Test du relais (worker/) : comptes, connexion, mot de passe oublié, journal, plafond.
+# Test du relais (worker/) : comptes, connexion, mot de passe oublié, journal, plafond,
+# et (1.11.0) famille : rôles parent / enfant, foyers, invitations, vue parent, contextes.
 # Rien de réel n'est appelé : faux Claude (faux_claude.py), faux Resend et fausse Sheet
 # (faux_services.py), relais lancé en local sur une copie (preparer_worker.sh).
 #
@@ -82,7 +83,7 @@ verifie('deuxième création pour la même adresse : refusée (409)', s == 409, 
 # ---------- Session ----------
 s, r = appel('GET', '/config', entetes=session(jeton))
 verifie('session : donne accès au coffre de Nanon, rattaché à son adresse',
-        s == 200 and r['profil'] == 'nanon' and r['compte'] == NANON and r['prenom'] == 'nanon', r)
+        s == 200 and r['profil'] == 'nanon' and r['compte'] == NANON and r['prenom'] == 'Nanon', r)
 s, r = appel('GET', '/config', entetes=session('jeton-invente'))
 verifie('jeton inventé : refusé, l\'appli est prévenue', s == 401 and r.get('session') is True, r)
 
@@ -136,6 +137,124 @@ verifie('les conversations de Nanon ne sont pas visibles depuis le compte de pap
 s, r = appel('GET', '/changes?depuis=0', entetes={'x-code': 'test'})
 verifie('compte et ancien code de Nanon ouvrent le même coffre (rien n\'est perdu)', len(r['docs']) == 1, r)
 
+# =====================================================================
+# 1.11.0 — Famille : rôles, foyers, invitations, vue parent, contextes
+# =====================================================================
+def enfant(adresse): return {'x-enfant': adresse}
+
+s, r = appel('GET', '/config', entetes=session(jeton_papa))
+verifie('papa (secret ADMINISTRATEUR) est parent, administrateur, et voit Nanon parmi ses enfants',
+        r['role'] == 'parent' and r['admin'] is True and NANON in [e['email'] for e in r['enfants']], r)
+s, r = appel('GET', '/config', entetes=session(jeton))
+verifie('Nanon est une enfant : pas administratrice, pas de liste d\'enfants',
+        r['role'] == 'enfant' and r['admin'] is False and r['enfants'] == [], r)
+s, r = appel('GET', '/famille', entetes=session(jeton))
+verifie('écran Famille : refusé à un enfant (403)', s == 403, r)
+s, r = appel('POST', '/famille/membre', {'email': 'pirate@example.com', 'role': 'parent', 'foyer': 'f1'}, session(jeton))
+verifie('inviter quelqu\'un : refusé à un enfant (403)', s == 403, r)
+s, r = appel('GET', '/famille', entetes=session(jeton_papa))
+membres = r['foyers'][0]['membres']
+fiche_nanon = [m for m in membres if m['email'] == NANON][0]
+verifie('écran Famille (papa) : les personnes déjà autorisées sont reprises, avec la dépense du jour',
+        s == 200 and len(r['foyers']) == 1 and len(membres) == 3 and fiche_nanon['depenseJour'] > 0 and fiche_nanon['compteCree'] is True, r)
+verifie('écran Famille : ni coffre ni contexte dans la réponse', 'coffre' not in fiche_nanon and 'ctx_parent' not in fiche_nanon, fiche_nanon)
+
+# Papa invite un autre foyer : une cousine (parent) et son fils (enfant, en 5e).
+avant = dernier_mail()
+s, r = appel('POST', '/famille/membre', {'email': 'Cousine@Example.com', 'role': 'parent', 'prenom': 'Zoé',
+                                         'nouveauFoyer': 'Les cousins', 'plafond': 0.5}, session(jeton_papa))
+m = mail_suivant(avant)
+verifie('invitation d\'un parent dans un nouveau foyer : mail d\'invitation envoyé',
+        s == 200 and r['nouveau'] and r['mailEnvoye'] and m['to'] == ['cousine@example.com'] and 'invité' in m['subject'], (r, m))
+s, r = appel('GET', '/famille', entetes=session(jeton_papa))
+foyer_cousins = [f for f in r['foyers'] if f['nom'] == 'Les cousins'][0]['id']
+s, r = appel('POST', '/famille/membre', {'email': 'petit@example.com', 'role': 'enfant', 'prenom': 'Tom',
+                                         'foyer': foyer_cousins, 'classe': '5e'}, session(jeton_papa))
+verifie('invitation d\'un enfant dans ce foyer', s == 200 and r['nouveau'], r)
+
+def creer_compte(adresse, mdp):
+    avant = dernier_mail()
+    appel('POST', '/compte/creer', {'email': adresse, 'motDePasse': mdp})
+    code = re.search(r'\b(\d{6})\b', mail_suivant(avant)['text']).group(1)
+    return appel('POST', '/compte/confirmer', {'email': adresse, 'code': code})[1]['jeton']
+
+jeton_cousine = creer_compte('cousine@example.com', MDP)
+jeton_tom = creer_compte('petit@example.com', MDP2)
+s, r = appel('GET', '/config', entetes=session(jeton_cousine))
+verifie('la cousine : parent, pas administratrice, son seul enfant est Tom, plafond réglé à 0,50 $',
+        r['role'] == 'parent' and r['admin'] is False and [e['email'] for e in r['enfants']] == ['petit@example.com']
+        and r['plafond'] == 0.5 and r['prenom'] == 'Zoé', r)
+s, r = appel('GET', '/famille', entetes=session(jeton_cousine))
+verifie('écran Famille : refusé à un parent qui n\'est pas l\'administrateur', s == 403, r)
+
+# Tom utilise l'appli : une conversation, et ce qu'il dit de lui-même.
+appel('PUT', '/data/conversations/t1', {'titre': 'devoir de Tom'}, session(jeton_tom))
+s, r = appel('PUT', '/contexte', {'texte': 'J\'adore le foot'}, session(jeton_tom))
+verifie('l\'enfant enregistre son propre contexte', s == 200, r)
+
+# La vue parent : lecture seule, et seulement sur ses propres enfants.
+tete = {**session(jeton_cousine), **enfant('petit@example.com')}
+s, r = appel('GET', '/changes?depuis=0', entetes=tete)
+verifie('le parent lit les conversations de son enfant', s == 200 and [d['id'] for d in r['docs']] == ['t1'], r)
+refus = [appel('PUT', '/data/conversations/t1', {'titre': 'modifié'}, tete)[0],
+         appel('DELETE', '/data/conversations/t1', entetes=tete)[0],
+         appel('PUT', '/data/conversations/t2', {'titre': 'ajout'}, tete)[0],
+         appel('POST', '/claude', demande, tete)[0],
+         appel('POST', '/log', {'rows': [ligne]}, tete)[0]]
+verifie('vue parent : écrire, supprimer, appeler Claude, écrire au journal → tout est refusé (403)', refus == [403] * 5, refus)
+s, r = appel('GET', '/changes?depuis=0', entetes=session(jeton_tom))
+verifie('…et la conversation de Tom est intacte', [(d['id'], d['doc']['titre']) for d in r['docs']] == [('t1', 'devoir de Tom')], r)
+s, r = appel('GET', '/changes?depuis=0', entetes={**session(jeton_cousine), **enfant(NANON)})
+verifie('un parent ne peut pas regarder l\'enfant d\'un autre foyer (403)', s == 403, r)
+s, r = appel('GET', '/changes?depuis=0', entetes={**session(jeton), **enfant('petit@example.com')})
+verifie('un enfant ne peut regarder personne (403)', s == 403, r)
+s, r = appel('GET', '/changes?depuis=0', entetes={**session(jeton_tom), **enfant('cousine@example.com')})
+verifie('un enfant ne peut pas regarder son parent (403)', s == 403, r)
+s, r = appel('GET', '/changes?depuis=0', entetes={**session(jeton_papa), **enfant('cousine@example.com')})
+verifie('même l\'administrateur ne lit pas l\'espace d\'un autre parent (403)', s == 403, r)
+
+# Les contextes.
+s, r = appel('GET', '/contexte', entetes=tete)
+verifie('le parent lit le contexte écrit par son enfant', s == 200 and r['enfant'] == "J'adore le foot" and r['parent'] == '', r)
+s, r = appel('PUT', '/contexte', {'texte': 'Tom est dyslexique : MOT-SECRET-PARENT', 'classe': '4e'}, tete)
+verifie('le parent écrit son contexte et change la classe', s == 200, r)
+s, r = appel('GET', '/contexte', entetes=session(jeton_tom))
+verifie('l\'enfant ne reçoit jamais le contexte du parent', 'parent' not in r and 'MOT-SECRET' not in json.dumps(r) and r['enfant'] == "J'adore le foot", r)
+s, r = appel('GET', '/config', entetes=session(jeton_tom))
+verifie('…ni dans sa configuration ; sa classe est bien passée en 4e', 'MOT-SECRET' not in json.dumps(r) and r['classe'] == '4e', r)
+s, r = appel('GET', '/contexte', entetes={**session(jeton), **enfant('petit@example.com')})
+verifie('un autre enfant ne peut pas lire ces contextes (403)', s == 403, r)
+s, r = appel('PUT', '/contexte', {'texte': 'x'}, {**session(jeton_papa), **enfant('petit@example.com')})
+verifie('un parent d\'un autre foyer ne peut pas écrire de contexte (403)', s == 403, r)
+s, r = appel('POST', '/claude', dict(demande, system=[{'type': 'text', 'text': 'Consignes de base'}]), session(jeton_tom))
+recu = json.load(open('/tmp/derniere_requete.json'))
+consignes = ' '.join(b['text'] for b in recu['system'])
+verifie('quand Tom écrit au prof, le serveur ajoute sa classe et les deux contextes aux consignes',
+        s == 200 and 'Consignes de base' in consignes and 'MOT-SECRET-PARENT' in consignes and 'foot' in consignes and '4e' in consignes, consignes)
+verifie('…et la réponse renvoyée à Tom ne contient pas le contexte du parent', 'MOT-SECRET' not in r, r[:200])
+s, r = appel('POST', '/claude', dict(demande, system='Consignes de base'), session(jeton_cousine))
+recu = json.load(open('/tmp/derniere_requete.json'))
+verifie('quand la cousine écrit pour elle-même, le contexte de son fils n\'est pas ajouté', 'MOT-SECRET' not in json.dumps(recu), recu.get('system'))
+
+# Plafond réglé par l'administrateur.
+time.sleep(1)
+s, r = appel('POST', '/famille/membre', {'email': 'petit@example.com', 'role': 'enfant', 'prenom': 'Tom', 'foyer': foyer_cousins,
+                                         'classe': '4e', 'plafond': 0.000001}, session(jeton_papa))
+s, r = appel('POST', '/claude', demande, session(jeton_tom))
+verifie('plafond baissé par l\'administrateur : Tom est bloqué pour la journée (429)', s == 429 and 'Limite du jour' in r['erreur'], r)
+s, r = appel('POST', '/claude', demande, session(jeton_cousine))
+verifie('…mais pas sa mère (le plafond est par compte)', s == 200, r if isinstance(r, dict) else '')
+
+# Retirer quelqu'un.
+s, r = appel('DELETE', '/famille/membre?email=papa@example.com', entetes=session(jeton_papa))
+verifie('le compte administrateur ne peut pas être retiré', s == 400, r)
+s, r = appel('DELETE', '/famille/membre?email=petit@example.com', entetes=session(jeton_papa))
+s2, r2 = appel('GET', '/config', entetes=session(jeton_tom))
+s3, r3 = appel('POST', '/compte/connexion', {'email': 'petit@example.com', 'motDePasse': MDP2})
+verifie('personne retirée : session fermée tout de suite, reconnexion impossible', (s, s2, s3) == (200, 401, 401), (r, r2, r3))
+s, r = appel('GET', '/config', entetes=session(jeton_cousine))
+verifie('…et elle disparaît de la liste des enfants de sa mère', r['enfants'] == [], r)
+
 # ---------- Une adresse autorisée sans coffre précisé reçoit un coffre neuf ----------
 avant = dernier_mail()
 appel('POST', '/compte/creer', {'email': 'mamie@example.com', 'motDePasse': MDP})
@@ -143,7 +262,7 @@ code = re.search(r'\b(\d{6})\b', mail_suivant(avant)['text']).group(1)
 s, r = appel('POST', '/compte/confirmer', {'email': 'mamie@example.com', 'code': code})
 s, r = appel('GET', '/config', entetes=session(r['jeton']))
 verifie('adresse sans coffre précisé : coffre neuf à son nom, prénom tiré de l\'adresse',
-        r['profil'] == 'm-mamie-example-com' and r['prenom'] == 'mamie' and r['depenseJour'] == 0, r)
+        r['profil'] == 'm-mamie-example-com' and r['prenom'] == 'Mamie' and r['depenseJour'] == 0, r)
 
 # ---------- Mot de passe oublié ----------
 avant = dernier_mail()
@@ -206,7 +325,7 @@ s, r = appel('GET', '/config', entetes=session(jeton_papa))
 verifie('…mais la session déjà ouverte de papa continue de marcher', s == 200, r)
 s, r = appel('POST', '/compte/creer', None, {'content-type': 'application/json'})
 verifie('demande vide ou mal formée : refus propre (400)', s == 400, r)
-statuts = [appel('POST', '/compte/oubli', {'email': 'intrus@example.com'})[0] for _ in range(45)]
+statuts = [appel('POST', '/compte/oubli', {'email': 'intrus@example.com'})[0] for _ in range(90)]
 verifie('trop de demandes depuis le même appareil : bloqué (429)', 429 in statuts and statuts[-1] == 429, statuts)
 
 print(f'\n{ok_total} vérifications réussies.', flush=True)

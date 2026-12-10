@@ -68,6 +68,20 @@ export function mailLien(lien) {
   };
 }
 
+/** Mail d'invitation, envoyé quand l'administrateur ajoute quelqu'un dans « Famille ». */
+export function mailInvitation(prenom, appli) {
+  const bonjour = prenom ? `Bonjour ${prenom},` : 'Bonjour,';
+  return {
+    sujet: 'Tu es invité(e) sur Nanoune AI',
+    texte: `${bonjour}\n\nTu peux maintenant utiliser Nanoune AI, le prof particulier de la famille.\n\n` +
+      `Ouvre ${appli} (ou l'appli Android), touche « Créer un compte » et utilise cette adresse mail : ` +
+      'un code te sera envoyé pour vérifier que c\'est bien la tienne.\n\nSi tu ne t\'attendais pas à ce message, ignore-le.',
+    html: gabaritMail(`<p>${echapper(bonjour)}</p><p>Tu peux maintenant utiliser Nanoune AI, le prof particulier de la famille.</p>
+<p style="margin:20px 0"><a href="${echapper(appli)}" style="background:#1f8f88;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:bold;display:inline-block">Ouvrir Nanoune AI</a></p>
+<p>Touche « Créer un compte » et utilise cette adresse mail : un code te sera envoyé pour vérifier que c'est bien la tienne.</p>`),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Page web du lien de réinitialisation
 // ---------------------------------------------------------------------------

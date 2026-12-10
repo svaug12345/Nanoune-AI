@@ -1,13 +1,13 @@
 # Test de bout en bout de la version web, SANS appeler la vraie API Claude :
 # un faux Claude (outils_test/faux_claude.py) répond, le vrai serveur (worker/) tourne en local.
-# Se lance sur les branches « test-… » et « connexion-… ».
+# Se lance sur les branches « test-… », « connexion-… » et « famille-… ».
 # 1.8.0 : un 2e travail compile aussi l'APK Android (sans la signer ni la publier),
 # pour vérifier le code Kotlin (dictée vocale) avant de fusionner.
 name: Test web Nanoune AI
 
 on:
   push:
-    branches: ['test-**', 'connexion-**']
+    branches: ['test-**', 'connexion-**', 'famille-**']
 
 jobs:
   test:

@@ -53,10 +53,13 @@ class Serveur {
     throw ServeurException(detail.isNotEmpty ? detail : 'Erreur du serveur (${r.statusCode}).');
   }
 
-  static Future<http.Response> _get(String chemin, [Map<String, String>? params]) async {
+  /// [enfant] : adresse de l'enfant dont un parent regarde l'espace (lecture seule, 1.11.0).
+  static Future<http.Response> _get(String chemin, [Map<String, String>? params, String enfant = '']) async {
     final c = creerClient();
     try {
-      return await c.get(_u(chemin, params), headers: _entetes).timeout(const Duration(seconds: 30));
+      return await c
+          .get(_u(chemin, params), headers: {..._entetes, if (enfant.isNotEmpty) 'x-enfant': enfant})
+          .timeout(const Duration(seconds: 30));
     } finally {
       c.close();
     }
@@ -117,6 +120,78 @@ class Serveur {
     try {
       await c.post(_u('/compte/deconnexion'), headers: _entetes).timeout(const Duration(seconds: 10));
     } catch (_) {
+    } finally {
+      c.close();
+    }
+  }
+
+  // ---- Famille : parents, enfants, contextes (1.11.0) ----
+
+  static Map<String, dynamic> _json(http.Response r) {
+    _verifier(r);
+    return Map<String, dynamic>.from(jsonDecode(utf8.decode(r.bodyBytes)));
+  }
+
+  /// Envoie du JSON (POST ou PUT) et renvoie la réponse.
+  static Future<Map<String, dynamic>> _envoyer(String methode, String chemin, Map<String, dynamic> corps,
+      {String enfant = ''}) async {
+    final c = creerClient();
+    try {
+      final entetes = {..._entetes, 'content-type': 'application/json', if (enfant.isNotEmpty) 'x-enfant': enfant};
+      final r = await (methode == 'PUT'
+              ? c.put(_u(chemin), headers: entetes, body: jsonEncode(corps))
+              : c.post(_u(chemin), headers: entetes, body: jsonEncode(corps)))
+          .timeout(const Duration(seconds: 30));
+      return _json(r);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// « À propos de moi » : {prenom, classe, enfant}. Avec [enfant] (un parent regarde
+  /// son enfant) : en plus « parent », les indications que seul le parent voit.
+  static Future<Map<String, dynamic>> contexte({String enfant = ''}) async => _json(await _get('/contexte', null, enfant));
+
+  /// Enregistre un contexte. Sans [enfant] : le sien. Avec [enfant] : les indications
+  /// du parent, et la classe de l'enfant si [classe] est donnée.
+  static Future<void> ecrireContexte(String texte, {String enfant = '', String? classe}) =>
+      _envoyer('PUT', '/contexte', {'texte': texte, if (classe != null) 'classe': classe}, enfant: enfant);
+
+  /// Tout ce qu'un enfant a sur le serveur (conversations, projets, cours), pour la
+  /// vue « lecture seule » de son parent : [{genre, id, doc}], sans les supprimés.
+  static Future<List<Map<String, dynamic>>> documentsEnfant(String enfant) async {
+    final docs = <Map<String, dynamic>>[];
+    var rev = 0;
+    for (;;) {
+      final r = _json(await _get('/changes', {'depuis': '$rev'}, enfant));
+      for (final d in (r['docs'] as List)) {
+        if (d['supprime'] != true && d['doc'] is Map) docs.add(Map<String, dynamic>.from(d));
+      }
+      rev = (r['rev'] as num?)?.toInt() ?? rev;
+      if (r['suite'] != true) break;
+    }
+    return docs;
+  }
+
+  /// Une photo ou un fichier de l'enfant (null s'il n'est plus sur le serveur).
+  static Future<Uint8List?> lireMediaEnfant(String enfant, String id) async {
+    final r = await _get('/media/$id', null, enfant);
+    if (r.statusCode == 404) return null;
+    _verifier(r);
+    return r.bodyBytes;
+  }
+
+  /// Écran « Famille » (réservé au compte qui gère la famille) : {foyers, plafondDefaut, classes}.
+  static Future<Map<String, dynamic>> famille() async => _json(await _get('/famille'));
+
+  /// Invite une personne ou modifie sa fiche. Renvoie {nouveau, mailEnvoye}.
+  static Future<Map<String, dynamic>> ecrireMembre(Map<String, dynamic> fiche) => _envoyer('POST', '/famille/membre', fiche);
+
+  /// Retire une personne : elle ne peut plus se connecter (ses conversations restent sur le serveur).
+  static Future<void> retirerMembre(String email) async {
+    final c = creerClient();
+    try {
+      _verifier(await c.delete(_u('/famille/membre', {'email': email}), headers: _entetes).timeout(const Duration(seconds: 30)));
     } finally {
       c.close();
     }

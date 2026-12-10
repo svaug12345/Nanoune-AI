@@ -290,9 +290,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   List<Widget> _suggestions() => [
         _Suggestion('🎙️', 'Parler au prof', _voice),
-        _Suggestion('🎤', 'Oral du brevet', () => _push(const BrevetScreen(onglet: 1))),
+        if (Settings.instance.enTroisieme) _Suggestion('🎤', 'Oral du brevet', () => _push(const BrevetScreen(onglet: 1))),
         _Suggestion('🌍', 'Langues', () => _push(const LanguesScreen())),
-        _Suggestion('🎓', 'Réviser le brevet', () => _push(const BrevetScreen())),
+        if (Settings.instance.enTroisieme) _Suggestion('🎓', 'Réviser le brevet', () => _push(const BrevetScreen())),
         _Suggestion('📸', 'Photo d\'un exercice', _photo),
         _Suggestion('🧠', 'Réviser un cours', () => _push(const ReviserScreen())),
         _Suggestion('🎨', 'Fais-moi un schéma', () {

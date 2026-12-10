@@ -98,7 +98,11 @@ class _VoiceScreenState extends State<VoiceScreen> with SingleTickerProviderStat
         overrides: widget.langue == null ? null : ConversationOverrides(agent: AgentOverrides(language: widget.langue)),
         dynamicVariables: {
           'prenom': s.prenom,
-          'profil': s.profil.isEmpty ? 'non précisé' : s.profil,
+          // 1.11.0 : la classe et « À propos de moi ». Les indications des parents, elles,
+          // ne quittent jamais le serveur : le mode vocal ne les connaît donc pas.
+          'profil': [if (s.classe.isNotEmpty) 'en ${s.classe}', if (s.profil.isNotEmpty) s.profil].join(' — ').isEmpty
+              ? 'non précisé'
+              : [if (s.classe.isNotEmpty) 'en ${s.classe}', if (s.profil.isNotEmpty) s.profil].join(' — '),
           'cours': cours,
           'consigne': widget.consigne ??
               (widget.cours.isEmpty

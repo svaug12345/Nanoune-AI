@@ -20,10 +20,12 @@ EXPEDITEUR = "Nanoune AI <noreply@baiji.fr>"
 # Adresse de la version web (bouton affiché après un changement de mot de passe).
 URL_APPLI = "https://baiji.fr/Nanoune-AI/"
 
-# Les deux réglages suivants sont des SECRETS, posés à la main dans Cloudflare
+# Les réglages suivants sont des SECRETS, posés à la main dans Cloudflare
 # (Workers > nanoune-ai > Settings > Variables and Secrets) : ils ne sont pas ici.
 #   RESEND_API_KEY       clé du service d'envoi de mails
-#   ADRESSES_AUTORISEES  qui peut créer un compte : « adresse=coffre, adresse=coffre »
+#   ADMINISTRATEUR       adresse mail du compte qui gère la famille (écran « Famille » de l'appli)
+#   ADRESSES_AUTORISEES  (ancien) repris une seule fois au premier démarrage de la 1.11.0 ;
+#                        depuis, les invitations se font dans l'écran « Famille »
 
 # Le « coffre » : un Durable Object avec sa base SQLite (inclus dans l'offre gratuite).
 [[durable_objects.bindings]]

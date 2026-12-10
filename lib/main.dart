@@ -54,6 +54,12 @@ Future<void> demarrerServeur() async {
     await Settings.instance.definirCoffre((c['profil'] ?? '').toString());
     // Le prénom affiché (« Bonsoir, Seb ») vient du compte : pas besoin de le demander.
     await Settings.instance.definirPrenomDuCompte((c['prenom'] ?? c['profil'] ?? '').toString());
+    // 1.11.0 : rôle (parent / enfant), classe, enfants d'un parent.
+    await Settings.instance.definirFamille(c);
+    // « À propos de moi » est gardé par le serveur (le même texte sur le téléphone et le web).
+    if (Settings.instance.jeton.isNotEmpty) {
+      await Settings.instance.definirProfil(((await Serveur.contexte())['enfant'] ?? '').toString());
+    }
   } catch (_) {} // hors ligne : on continue avec ce qu'on a
   if (!Serveur.actif) return; // la session vient d'être refusée : rien à synchroniser
   final synchro = Synchro.instance.demarrer();

@@ -11,6 +11,9 @@ sed -i "s#https://api.resend.com/emails#http://127.0.0.1:8798/emails#" "$DEST/sr
 # Durée de vie du lien « mot de passe oublié » (raccourcie pour tester l'expiration).
 sed -i "s#^export const DUREE_LIEN = 15 \* 60;#export const DUREE_LIEN = $DUREE;#" "$DEST/src/comptes.js"
 grep -q "DUREE_LIEN = $DUREE;" "$DEST/src/comptes.js"
+# Les tests font beaucoup de demandes depuis la même machine : on desserre ce frein-là.
+sed -i "s#^const DEMANDES_PAR_IP = 40;#const DEMANDES_PAR_IP = 80;#" "$DEST/src/comptes.js"
+grep -q "DEMANDES_PAR_IP = 80;" "$DEST/src/comptes.js"
 # Faux secrets : adresses d'exemple, aucune vraie clé.
 cat > "$DEST/.dev.vars" <<EOF
 CODE_ACCES=test
@@ -19,4 +22,5 @@ ANTHROPIC_API_KEY=x
 RESEND_API_KEY=fausse-cle
 SHEET_URL=http://127.0.0.1:8798/exec
 ADRESSES_AUTORISEES=Nanon.Test@Example.com=nanon, papa@example.com=seb; mamie@example.com
+ADMINISTRATEUR=Papa@Example.com
 EOF

@@ -35,6 +35,18 @@ class Settings extends ChangeNotifier {
   String sheetUrl = '';
   String prenom = 'Nanon';
   String profil = '';
+  /// Famille (1.11.0), d'après le serveur : 'parent', 'enfant', ou '' avec l'ancien code d'accès.
+  String role = '';
+  /// Vrai pour le compte qui gère la famille (écran « Famille »).
+  bool admin = false;
+  /// Classe de la personne (« 5e », « 3e »… ou '' si elle n'est pas précisée).
+  String classe = '';
+  /// Pour un parent : ses enfants, [{email, prenom, classe}] (menu « Mes enfants »).
+  List<Map<String, dynamic>> enfants = [];
+
+  /// Le brevet et le programme de 3e ne concernent que les élèves de 3e. Tant que la
+  /// classe n'est pas précisée, on garde l'appli comme avant (elle a été faite pour une 3e).
+  bool get enTroisieme => classe.isEmpty || classe == '3e';
   /// Dépense maximale par jour, en dollars (0 = pas de limite). Voir conso.dart.
   double plafondJour = 1.5;
   /// Toujours Claude Opus 5.5 : pas de choix à faire dans l'appli.
@@ -58,6 +70,29 @@ class Settings extends ChangeNotifier {
   Future<void> fermerSession() async {
     jeton = '';
     await _secure.write(key: 'jeton', value: '');
+    // Le rôle, la classe et « À propos de moi » appartiennent au compte : on les oublie avec lui.
+    await definirFamille(const {});
+    await definirProfil('');
+  }
+
+  /// Retient ce que le serveur dit du compte : rôle, classe, enfants (1.11.0).
+  Future<void> definirFamille(Map<String, dynamic> c) async {
+    role = (c['role'] ?? '').toString();
+    admin = c['admin'] == true;
+    classe = (c['classe'] ?? '').toString();
+    enfants = [for (final e in (c['enfants'] as List? ?? const [])) Map<String, dynamic>.from(e)];
+    final p = await SharedPreferences.getInstance();
+    await p.setString('role', role);
+    await p.setBool('admin', admin);
+    await p.setString('classe', classe);
+    notifyListeners();
+  }
+
+  /// Retient « À propos de moi » (le texte lui-même est gardé par le serveur).
+  Future<void> definirProfil(String texte) async {
+    if (texte == profil) return;
+    profil = texte;
+    await (await SharedPreferences.getInstance()).setString('profil', texte);
     notifyListeners();
   }
 
@@ -91,6 +126,9 @@ class Settings extends ChangeNotifier {
     if (sheetUrl.isEmpty) sheetUrl = sheetUrlDefaut;
     prenom = p.getString('prenom') ?? 'Nanon';
     profil = p.getString('profil') ?? '';
+    role = p.getString('role') ?? '';
+    admin = p.getBool('admin') ?? false;
+    classe = p.getString('classe') ?? '';
     plafondJour = p.getDouble('plafondJour') ?? 1.5;
     notifyListeners();
   }
