@@ -100,7 +100,8 @@ async def main():
         async def envoyer(texte, avec_entree=True):
             boite = page.get_by_role('textbox').last
             await boite.click()
-            await page.keyboard.type(texte)
+            await page.wait_for_timeout(500)  # le temps que le champ prenne la main (sinon les 1res lettres se perdent)
+            await page.keyboard.type(texte, delay=30)
             await page.wait_for_timeout(300)
             await page.keyboard.press('Enter')
             await page.wait_for_timeout(4000)
@@ -232,7 +233,7 @@ async def main():
         await page.keyboard.press('Enter')
         await page.wait_for_timeout(6000)
         await etat(page, 'après reconnexion avec le nouveau mot de passe')
-        await voir(page, 'message bis', 'reconnexion')  # les conversations sont revenues
+        await voir(page, 'sage bis', 'reconnexion')  # les conversations sont revenues
 
         # ---- Journal : chaque ligne porte l'adresse du compte ----
         lignes = faux('/journal')
@@ -255,7 +256,7 @@ async def main():
         await remplir(page, 'Mot de passe', MDP3)
         await page.keyboard.press('Enter')
         await page.wait_for_timeout(6000)
-        await voir(page, 'message bis', 'apres-session-expiree')
+        await voir(page, 'sage bis', 'apres-session-expiree')
 
         # ---- L'ancien code d'accès marche encore, et ouvre les mêmes conversations ----
         await se_deconnecter()
@@ -264,7 +265,7 @@ async def main():
         await remplir(page, "Code d'accès", 'test')
         await page.keyboard.press('Enter')
         await page.wait_for_timeout(6000)
-        await voir(page, 'message bis', 'ancien-code')
+        await voir(page, 'sage bis', 'ancien-code')
         await ouvrir_reglages()
         await voir(page, 'Tu utilises encore', 'reglages-ancien-code')
 
@@ -294,15 +295,15 @@ async def main():
         await etat(page, 'papa connecté')
         await voir(page, 'Mes enfants', 'parent-menu')
         await voir(page, 'Famille')
-        assert 'message bis' not in await page.locator('body').aria_snapshot(), 'papa ne doit pas voir les conversations de Nanon dans SON espace'
+        assert 'sage bis' not in await page.locator('body').aria_snapshot(), 'papa ne doit pas voir les conversations de Nanon dans SON espace'
         # L'espace de Nanon, en lecture seule.
         await page.get_by_role('button', name='Nanon', exact=True).first.click()
         await page.wait_for_timeout(3000)
         await etat(page, 'espace de Nanon vu par papa')
         await voir(page, 'Espace de Nanon')
         await voir(page, 'Lecture seule', 'parent-espace-enfant')
-        await voir(page, 'message bis')
-        await page.get_by_text('message bis').first.click()
+        await voir(page, 'sage bis')
+        await page.get_by_text('sage bis').first.click()
         await page.wait_for_timeout(2500)
         await etat(page, 'discussion de Nanon vue par papa')
         await voir(page, 'Lecture seule', 'parent-discussion-enfant')
