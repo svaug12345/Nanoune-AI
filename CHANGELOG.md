@@ -1,7 +1,11 @@
 # Nouveautés de Nanoune AI
 
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
-comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
+comme notes de la release. Depuis la 1.11.1, l'appli ne montre ce texte qu'aux parents ; mais une appli
+plus ancienne l'affiche à tout le monde : rédiger chaque section comme si un enfant la lisait.
+
+## 1.11.1
+- 🔧 Améliorations et corrections.
 
 ## 1.11.0
 - 👨‍👩‍👧 Comptes parent et enfant : un parent garde son propre espace et peut ouvrir celui de son enfant en lecture seule (discussions, cours, projets), sans pouvoir écrire à sa place.
