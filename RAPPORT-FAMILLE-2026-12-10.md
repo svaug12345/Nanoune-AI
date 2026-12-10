@@ -1,6 +1,6 @@
 # Rapport — comptes parent et enfant dans Nanoune AI (10 décembre 2026)
 
-**Pull request : (lien ajouté à l'ouverture)**
+**Pull request : https://github.com/svaug12345/Nanoune-AI/pull/23**
 Branche : `famille-2026-12-10`. Rien n'a été poussé sur `main`, rien n'a été déployé, aucun compte n'a été créé, le relais en ligne et le robot de publication n'ont pas été touchés.
 
 ## 1. Ce qui a été fait
