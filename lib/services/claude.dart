@@ -52,6 +52,8 @@ class Claude {
   }
 
   static String _errorMessage(int status, String body) {
+    // Session refusée par le serveur : l'appli revient à l'écran de connexion.
+    if (status == 401 && Serveur.actif) Serveur.sessionRefusee();
     String detail = '';
     try {
       final j = jsonDecode(body);
@@ -62,7 +64,9 @@ class Claude {
     switch (status) {
       case 401:
         return Serveur.actif
-            ? 'Code d\'accès incorrect. Vérifie-le dans les réglages ⚙️.'
+            ? (Settings.instance.jeton.isNotEmpty
+                ? 'Session expirée. Reconnecte-toi.'
+                : 'Code d\'accès incorrect. Vérifie-le dans les réglages ⚙️.')
             : 'Clé API Claude invalide. Vérifie-la dans les réglages ⚙️.';
       case 402:
       case 403:

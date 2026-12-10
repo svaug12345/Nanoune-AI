@@ -1,5 +1,5 @@
 /**
- * Nanoune AI — réception des logs dans une Google Sheet (version 1.6.0).
+ * Nanoune AI — réception des logs dans une Google Sheet (version 1.10.0).
  *
  * Installation (5 minutes) :
  * 1. Crée une Google Sheet (ex. « NanounAI – Journal »).
@@ -16,6 +16,14 @@
  *   colle ce fichier à la place de l'ancien, puis Déployer > Gérer les déploiements >
  *   ✏️ (modifier) > Version : « Nouvelle version » > Déployer.
  *   Les anciennes lignes restent ; les nouvelles colonnes s'ajoutent à droite.
+ *
+ * NOUVEAU en 1.10.0 — chaque ligne est rattachée au COMPTE :
+ * - colonne « Compte »   : l'adresse mail du compte. C'est le serveur qui l'écrit, d'après
+ *   la session de la personne (l'appli ne peut pas se tromper ni tricher). Tant que
+ *   l'ancien code d'accès sert encore, on y lit par exemple « nanon (code d'accès) ».
+ * - colonne « Appareil » : « android » (l'appli du téléphone) ou « web ».
+ * - onglet « Synthèse »  : un nouveau tableau « Dépense par jour et par compte ».
+ * Les lignes d'avant la 1.10.0 gardent ces deux colonnes vides.
  *
  * Deux onglets :
  * - « Journal »  : une ligne par échange (question, réponse, jetons, coût estimé).
@@ -39,6 +47,8 @@ const COLONNES = [
   'Date', 'Prénom', 'Type', 'Conversation', 'Cours', 'Question', 'Réponse',
   'Tokens entrée', 'Tokens sortie',
   'Cache écrit', 'Cache lu', 'Coût $ (estimé)', 'Modèle', 'Contexte envoyé', 'Pièces jointes', 'Cumul du jour $',
+  // 1.10.0 : à qui appartient la ligne (colonne Q) et d'où elle vient (colonne R).
+  'Compte', 'Appareil',
 ];
 
 function doPost(e) {
@@ -54,6 +64,7 @@ function doPost(e) {
       v(r.prenom), v(r.type), v(r.conversation), v(r.cours), v(r.question), v(r.reponse),
       v(r.tokens_entree), v(r.tokens_sortie),
       v(r.cache_ecrit), v(r.cache_lu), v(r.cout_usd), v(r.modele), v(r.contexte), v(r.pieces), v(r.cout_jour_usd),
+      v(r.compte), v(r.appareil),
     ];
   });
   if (rows.length) {
@@ -108,22 +119,32 @@ function synthese_() {
   s.clear();
   s.getRange('A1').setValue('Dépense par jour').setFontWeight('bold');
   s.getRange('A2').setFormula(
-    '=IFERROR(QUERY(Journal!A:P;"select toDate(A), count(A), sum(L), sum(H), sum(J), sum(K), sum(I) ' +
+    '=IFERROR(QUERY(Journal!A:R;"select toDate(A), count(A), sum(L), sum(H), sum(J), sum(K), sum(I) ' +
     'where L is not null group by toDate(A) order by toDate(A) desc ' +
     'label toDate(A) \'Jour\', count(A) \'Échanges\', sum(L) \'Coût $\', sum(H) \'Entrée\', ' +
     'sum(J) \'Cache écrit\', sum(K) \'Cache lu\', sum(I) \'Sortie\'";1);"En attente des premiers coûts (appli 1.6.0)")');
 
   s.getRange('J1').setValue('Par type d\'échange').setFontWeight('bold');
   s.getRange('J2').setFormula(
-    '=IFERROR(QUERY(Journal!A:P;"select C, count(C), sum(L), avg(L) where L is not null group by C order by sum(L) desc ' +
+    '=IFERROR(QUERY(Journal!A:R;"select C, count(C), sum(L), avg(L) where L is not null group by C order by sum(L) desc ' +
     'label C \'Type\', count(C) \'Échanges\', sum(L) \'Coût $\', avg(L) \'Coût moyen $\'";1);"En attente des premiers coûts")');
 
   s.getRange('J12').setValue('Les 15 échanges les plus chers').setFontWeight('bold');
   s.getRange('J13').setFormula(
-    '=IFERROR(QUERY(Journal!A:P;"select A, C, D, L, J, K, N where L is not null order by L desc limit 15 ' +
+    '=IFERROR(QUERY(Journal!A:R;"select A, C, D, L, J, K, N where L is not null order by L desc limit 15 ' +
     'label A \'Date\', C \'Type\', D \'Conversation\', L \'Coût $\', J \'Cache écrit\', K \'Cache lu\', N \'Contexte\'";1);"En attente des premiers coûts")');
 
+  // 1.10.0 : la dépense de chaque compte, jour par jour (c'est sur ce total que le
+  // serveur applique le plafond journalier). Colonne Q du Journal = « Compte ».
+  s.getRange('R1').setValue('Dépense par jour et par compte').setFontWeight('bold');
+  s.getRange('R2').setFormula(
+    '=IFERROR(QUERY(Journal!A:R;"select toDate(A), Q, count(A), sum(L) ' +
+    'where L is not null and Q is not null group by toDate(A), Q order by toDate(A) desc, sum(L) desc ' +
+    'label toDate(A) \'Jour\', Q \'Compte\', count(A) \'Échanges\', sum(L) \'Coût $\'";1);"En attente des premières lignes avec un compte (appli 1.10.0)")');
+
   s.getRange('A:A').setNumberFormat('dd/mm/yyyy');
+  s.getRange('R:R').setNumberFormat('dd/mm/yyyy');
+  s.getRange('U:U').setNumberFormat('0.00 $');
   s.getRange('J14:J').setNumberFormat('dd/mm/yyyy hh:mm');
   s.getRange('C:C').setNumberFormat('0.00 $');
   s.getRange('M:M').setNumberFormat('0.000 $');

@@ -1,11 +1,51 @@
 # Test de bout en bout de la version web (lancé par .github/workflows/test-web.yml) :
-# se connecte, envoie un premier message dans une nouvelle conversation, puis un 2e,
+# crée un compte (le mail part vers le faux Resend de faux_services.py, où le scénario
+# lit le code), envoie un premier message dans une nouvelle conversation, puis un 2e,
 # puis « Nouvelle conversation » et encore un premier message.
+# 1.10.0 : à la fin, déconnexion, mauvais mot de passe, mot de passe oublié (lien du mail),
+# reconnexion, puis l'ancien code d'accès ; et vérification du journal (colonne « Compte »).
 # Affiche la console du navigateur et l'arbre d'accessibilité pour comprendre ce qui se passe.
-import asyncio, sys
+import asyncio, json, os, re, sys, urllib.parse, urllib.request
 from playwright.async_api import async_playwright
 
 URL = sys.argv[1]
+FAUX = 'http://127.0.0.1:8798'            # faux Resend + fausse Google Sheet
+ADRESSE = 'nanon.test@example.com'        # autorisée par outils_test/preparer_worker.sh
+MDP, MDP2, MDP3 = 'tortue-verte-42', 'girafe-bleue-77', 'hibou-rouge-19'   # mots de passe de test, sans valeur
+RELAIS = 'http://127.0.0.1:8787'
+CAPTURES = os.environ.get('CAPTURES', '/tmp/captures')
+os.makedirs(CAPTURES, exist_ok=True)
+
+def faux(chemin):
+    return json.loads(urllib.request.urlopen(FAUX + chemin, timeout=10).read())
+
+async def mail_suivant(page, avant):
+    """Attend le prochain mail reçu par le faux Resend."""
+    for _ in range(40):
+        m = faux('/dernier-mail')
+        if m and m != avant: return m
+        await page.wait_for_timeout(250)
+    raise Exception('aucun mail reçu')
+
+async def remplir(page, nom, texte):
+    """Vide un champ (repéré par son libellé) puis y tape un texte."""
+    await page.get_by_label(nom, exact=True).click()
+    await page.wait_for_timeout(300)  # le temps que le champ prenne la main
+    await page.keyboard.press('Control+A')
+    await page.wait_for_timeout(150)
+    await page.keyboard.press('Backspace')
+    await page.keyboard.type(texte)
+    await page.wait_for_timeout(150)
+
+async def voir(page, texte, nom_capture=None):
+    """Vérifie qu'un texte est affiché (sinon le scénario s'arrête en erreur)."""
+    # On cherche dans l'arbre d'accessibilité : Flutter y regroupe parfois plusieurs lignes.
+    for _ in range(60):
+        if texte in await page.locator('body').aria_snapshot(): break
+        await page.wait_for_timeout(250)
+    if nom_capture: await page.screenshot(path=f'{CAPTURES}/{nom_capture}.png')
+    assert texte in await page.locator('body').aria_snapshot(), f'texte attendu absent : {texte}'
+    print('OK  affiché :', texte, flush=True)
 
 async def etat(page, titre):
     print(f'\n===== {titre} =====', flush=True)
@@ -14,7 +54,8 @@ async def etat(page, titre):
 
 async def main():
     async with async_playwright() as pw:
-        nav = await pw.chromium.launch()
+        # CHROMIUM : chemin d'un navigateur déjà installé (sinon celui de Playwright).
+        nav = await pw.chromium.launch(executable_path=os.environ.get('CHROMIUM') or None)
         page = await nav.new_page(viewport={'width': 1600, 'height': 900})
         page.on('console', lambda m: print('CONSOLE', m.type, m.text[:500], flush=True))
         page.on('pageerror', lambda e: print('ERREUR PAGE', e.message, '\n', (e.stack or '')[:3000], flush=True))
@@ -29,11 +70,32 @@ async def main():
         await page.evaluate("document.querySelector('flt-semantics-placeholder')?.click()")
         await page.wait_for_timeout(1500)
         await etat(page, 'page de connexion')
-        await page.get_by_role('textbox', name="Code d'accès").click()
-        await page.keyboard.type('test')
+        # ---- 1.10.0 : création de compte ----
+        await voir(page, 'Connecte-toi pour retrouver tes conversations.', 'connexion')
+        await page.get_by_role('button', name='Créer un compte').click()
+        await page.wait_for_timeout(800)
+        # Une adresse qui n'est pas dans la liste : refusée.
+        await remplir(page, 'Adresse mail', 'intrus@example.com')
+        await remplir(page, 'Mot de passe (8 caractères ou plus)', MDP)
+        await remplir(page, 'Encore une fois', MDP)
+        await page.get_by_role('button', name='Créer mon compte').click()
+        await voir(page, "Cette adresse n'est pas autorisée à créer un compte.", 'adresse-non-autorisee')
+        # La bonne adresse (tapée avec des majuscules) : un code part par mail.
+        await remplir(page, 'Adresse mail', 'Nanon.Test@Example.com')
+        await page.get_by_role('button', name='Créer mon compte').click()
+        await voir(page, 'Un code à 6 chiffres vient', 'code-envoye')
+        mail = faux('/dernier-mail')
+        assert mail['to'] == [ADRESSE], mail
+        code = re.search(r'\b(\d{6})\b', mail['text']).group(1)
+        await remplir(page, 'Code reçu par mail', '000000' if code != '000000' else '111111')
+        await page.get_by_role('button', name='Valider').click()
+        await voir(page, 'Code incorrect', 'mauvais-code')
+        await remplir(page, 'Code reçu par mail', code)
         await page.keyboard.press('Enter')
-        await page.wait_for_timeout(5000)
-        await etat(page, 'après connexion')
+        await page.wait_for_timeout(6000)
+        await page.evaluate("document.querySelector('flt-semantics-placeholder')?.click()")
+        await etat(page, 'après création du compte')
+        await page.screenshot(path=f'{CAPTURES}/apres-creation.png')
 
         async def envoyer(texte, avec_entree=True):
             boite = page.get_by_role('textbox').last
@@ -60,13 +122,11 @@ async def main():
         await page.wait_for_timeout(2000)
         await etat(page, 'écran Programme de 3e')
         # 1.8.3 : chaque matière doit s'afficher (repérer les écrans gris).
-        import os
-        os.makedirs('/tmp/captures', exist_ok=True)
         for i, m in enumerate(['Français', 'Histoire', 'Géographie', 'EMC', 'Français', 'Physique-chimie', 'SVT', 'Technologie', 'Langues vivantes', 'Maths']):
             print('--- MATIERE', m, flush=True)
             await page.get_by_role('checkbox', name=m).first.click()
             await page.wait_for_timeout(1500)
-            await page.screenshot(path=f'/tmp/captures/matiere-{i}.png')
+            await page.screenshot(path=f'{CAPTURES}/matiere-{i}.png')
             # Image dans le journal (en base64, réduite) pour pouvoir la regarder sans artefact.
             import base64
             img = await page.screenshot(type='jpeg', quality=35, scale='css')
@@ -111,7 +171,7 @@ async def main():
             print('--- RUBRIQUE', r, flush=True)
             await page.get_by_role('button', name=r, exact=r == 'Brevet').first.click()  # exact : « Brevet » ≠ « Focus brevet »
             await page.wait_for_timeout(2500)
-            await page.screenshot(path='/tmp/captures/rubrique-' + r.replace(' ', '_') + '.png')
+            await page.screenshot(path=CAPTURES + '/rubrique-' + r.replace(' ', '_') + '.png')
             import base64
             img = await page.screenshot(type='jpeg', quality=35, scale='css')
             print('CAPTURE', 'R-' + r.replace(' ', '_'), base64.b64encode(img).decode(), flush=True)
@@ -120,6 +180,94 @@ async def main():
         await page.get_by_text('Les voies après la 3e').first.click()
         await page.wait_for_timeout(4000)
         await etat(page, 'après « Les voies après la 3e »')
+
+        # ---- 1.10.0 : réglages, déconnexion, mauvais mot de passe, mot de passe oublié ----
+        async def ouvrir_reglages():
+            await page.get_by_role('button', name='N Nanon').click()  # la ligne du profil, en bas du menu
+            await page.wait_for_timeout(2000)
+
+        async def se_deconnecter():
+            await ouvrir_reglages()
+            await page.get_by_role('button', name='Se déconnecter').click()
+            await page.wait_for_timeout(800)
+            await page.get_by_role('button', name='Se déconnecter').last.click()  # confirmation
+            await voir(page, 'Connecte-toi pour retrouver tes conversations.')
+
+        await ouvrir_reglages()
+        await voir(page, f'Compte : {ADRESSE}', 'reglages-compte')
+        await etat(page, 'réglages (compte connecté)')
+        await page.get_by_role('button', name='Se déconnecter').click()
+        await page.wait_for_timeout(800)
+        await page.get_by_role('button', name='Se déconnecter').last.click()  # confirmation
+        await voir(page, 'Connecte-toi pour retrouver tes conversations.')
+        # L'adresse est déjà proposée ; un mauvais mot de passe est refusé.
+        await remplir(page, 'Mot de passe', 'pas-le-bon-mot')
+        await page.get_by_role('button', name='Se connecter').click()
+        await voir(page, 'Adresse mail ou mot de passe incorrect.', 'mauvais-mot-de-passe')
+        # Mot de passe oublié : le lien du mail ouvre une page du relais.
+        avant = faux('/dernier-mail')
+        await page.get_by_role('button', name='Mot de passe oublié ?').click()
+        await page.wait_for_timeout(800)
+        await page.get_by_role('button', name='Envoyer le lien').click()
+        await voir(page, 'un mail vient de partir', 'oubli-envoye')
+        mail = await mail_suivant(page, avant)
+        lien = re.search(r'(http\S+/compte/reinitialiser\?jeton=[\w-]+)', mail['text']).group(1)
+        page2 = await nav.new_page(viewport={'width': 420, 'height': 800})
+        await page2.goto(lien)
+        await page2.screenshot(path=f'{CAPTURES}/page-nouveau-mot-de-passe.png')
+        await page2.get_by_label('Nouveau mot de passe').fill(MDP2)
+        await page2.get_by_label('Encore une fois').fill(MDP2)
+        await page2.get_by_role('button', name='Enregistrer').click()
+        await voir(page2, 'Ton mot de passe est changé', 'mot-de-passe-change')
+        await page2.goto(lien)  # le lien ne marche qu'une fois
+        await voir(page2, 'Ce lien a expiré ou a déjà servi.', 'lien-deja-utilise')
+        await page2.close()
+        # Retour dans l'appli : l'ancien mot de passe ne marche plus, le nouveau oui.
+        await page.get_by_role('button', name='Retour à la connexion').click()
+        await page.wait_for_timeout(800)
+        await remplir(page, 'Mot de passe', MDP)
+        await page.get_by_role('button', name='Se connecter').click()
+        await voir(page, 'Adresse mail ou mot de passe incorrect.')
+        await remplir(page, 'Mot de passe', MDP2)
+        await page.keyboard.press('Enter')
+        await page.wait_for_timeout(6000)
+        await etat(page, 'après reconnexion avec le nouveau mot de passe')
+        await voir(page, 'message bis', 'reconnexion')  # les conversations sont revenues
+
+        # ---- Journal : chaque ligne porte l'adresse du compte ----
+        lignes = faux('/journal')
+        print('JOURNAL :', [(l.get('compte'), l.get('appareil'), l.get('type')) for l in lignes], flush=True)
+        assert len(lignes) >= 3 and all(l['compte'] == ADRESSE and l['appareil'] == 'web' for l in lignes), lignes
+        print('OK  journal : toutes les lignes sont rattachées à', ADRESSE, flush=True)
+
+        # ---- Session fermée ailleurs : l'appli revient toute seule à l'écran de connexion ----
+        # On change le mot de passe « depuis un autre appareil » (directement auprès du relais) :
+        # toutes les sessions du compte sont alors fermées, y compris celle de cette page.
+        avant = faux('/dernier-mail')
+        urllib.request.urlopen(urllib.request.Request(RELAIS + '/compte/oubli', data=json.dumps({'email': ADRESSE}).encode(),
+                                                      headers={'content-type': 'application/json'}))
+        mail = await mail_suivant(page, avant)
+        jeton_lien = re.search(r'jeton=([\w-]+)', mail['text']).group(1)
+        urllib.request.urlopen(urllib.request.Request(RELAIS + '/compte/reinitialiser', data=urllib.parse.urlencode(
+            {'jeton': jeton_lien, 'motDePasse': MDP3, 'confirmation': MDP3}).encode()))
+        await envoyer('Message après changement de mot de passe')
+        await voir(page, 'Ta session a expiré. Reconnecte-toi.', 'session-expiree')
+        await remplir(page, 'Mot de passe', MDP3)
+        await page.keyboard.press('Enter')
+        await page.wait_for_timeout(6000)
+        await voir(page, 'message bis', 'apres-session-expiree')
+
+        # ---- L'ancien code d'accès marche encore, et ouvre les mêmes conversations ----
+        await se_deconnecter()
+        await page.get_by_role('button', name="J'ai un code d'accès").click()
+        await page.wait_for_timeout(800)
+        await remplir(page, "Code d'accès", 'test')
+        await page.keyboard.press('Enter')
+        await page.wait_for_timeout(6000)
+        await voir(page, 'message bis', 'ancien-code')
+        await ouvrir_reglages()
+        await voir(page, 'Tu utilises encore', 'reglages-ancien-code')
+        print('\nSCÉNARIO RÉUSSI', flush=True)
         await nav.close()
 
 asyncio.run(main())

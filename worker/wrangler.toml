@@ -3,12 +3,27 @@
 name = "nanoune-ai"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
+# Donne accès au module de cryptographie (scrypt) qui sert à hacher les mots de passe.
+compatibility_flags = ["nodejs_compat"]
 
 [vars]
-# Dépense maximale par jour et par personne, en dollars, téléphone + web confondus (0 = aucune limite).
+# Dépense maximale par jour et par compte, en dollars, téléphone + web confondus (0 = aucune limite).
 PLAFOND_JOUR = "1.5"
-# Plafonds particuliers par profil (JSON), ex. '{"seb": 3}'. Les autres gardent PLAFOND_JOUR.
+# Plafonds particuliers (JSON), par adresse mail du compte ou par nom de coffre, ex. '{"seb": 3}'.
+# Les autres gardent PLAFOND_JOUR.
 PLAFONDS = '{}'
+# L'ancien code d'accès marche-t-il encore ? "oui" pendant la transition ; passe à "non"
+# quand tout le monde se connecte avec son compte (puis fusionne : le robot redéploie).
+CODE_ACCES_ACTIF = "oui"
+# Expéditeur des mails (domaine baiji.fr vérifié chez Resend).
+EXPEDITEUR = "Nanoune AI <noreply@baiji.fr>"
+# Adresse de la version web (bouton affiché après un changement de mot de passe).
+URL_APPLI = "https://baiji.fr/Nanoune-AI/"
+
+# Les deux réglages suivants sont des SECRETS, posés à la main dans Cloudflare
+# (Workers > nanoune-ai > Settings > Variables and Secrets) : ils ne sont pas ici.
+#   RESEND_API_KEY       clé du service d'envoi de mails
+#   ADRESSES_AUTORISEES  qui peut créer un compte : « adresse=coffre, adresse=coffre »
 
 # Le « coffre » : un Durable Object avec sa base SQLite (inclus dans l'offre gratuite).
 [[durable_objects.bindings]]
@@ -18,3 +33,13 @@ class_name = "Coffre"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Coffre"]
+
+# Les comptes (adresses mail, mots de passe hachés, sessions) : un deuxième Durable Object,
+# lui aussi avec sa base SQLite. Rien à créer à la main : le déploiement s'en charge.
+[[durable_objects.bindings]]
+name = "COMPTES"
+class_name = "Comptes"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Comptes"]

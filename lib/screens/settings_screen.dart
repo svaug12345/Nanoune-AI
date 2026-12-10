@@ -5,16 +5,17 @@ import '../theme/sv_theme.dart';
 
 import '../main.dart';
 import '../services/chat_controller.dart';
+import '../services/compte.dart';
 import '../services/conso.dart';
 import '../services/mise_a_jour.dart';
 import '../services/serveur.dart';
 import '../services/synchro.dart';
 import '../services/settings.dart';
 import '../services/sheet_logger.dart';
+import 'connexion_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
-  final bool firstLaunch;
-  const SettingsScreen({super.key, this.firstLaunch = false});
+  const SettingsScreen({super.key});
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -32,8 +33,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   double depenseJour = 0; // dépense estimée aujourd'hui
   final bool cacheCle = true;
 
-  // Avec un code d'accès, le serveur fournit tout (clé Claude, agent vocal, journal).
-  List<String> get _manquants => s.code.isNotEmpty
+  /// Connecté au serveur : avec son compte (1.10.0) ou avec l'ancien code d'accès.
+  bool get _connecte => Serveur.actif;
+  /// Connecté avec un compte (adresse mail + mot de passe).
+  bool get _avecCompte => s.jeton.isNotEmpty;
+
+  // Une fois connecté, le serveur fournit tout (clé Claude, agent vocal, journal).
+  List<String> get _manquants => _connecte
       ? []
       : [
           if (s.claudeKey.isEmpty) 'code d\'accès',
@@ -104,13 +110,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _save() async {
-    if (code.text.trim().isEmpty && claudeKey.text.trim().isEmpty) {
+    if (!_avecCompte && code.text.trim().isEmpty && claudeKey.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Le code d\'accès est obligatoire.')));
       return;
     }
     // Nouveau code : on vérifie auprès du serveur avant d'enregistrer.
     final ancienCode = s.code;
-    final nouveauCode = code.text.trim();
+    // Avec un compte, il n'y a plus de code à saisir : on n'y touche pas.
+    final nouveauCode = _avecCompte ? ancienCode : code.text.trim();
     // Passage d'un compte à un autre (ex. le code de Nanon remplacé par celui de papa).
     final changeDeCompte = ancienCode.isNotEmpty && nouveauCode != ancienCode;
     if (changeDeCompte) {
@@ -149,7 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     await s.save(
       claudeKey: claudeKey.text,
-      code: code.text,
+      code: nouveauCode,
       agentId: agentId.text,
       sheetUrl: sheetUrl.text,
       prenom: prenom.text,
@@ -164,11 +171,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await demarrerServeur();
     SheetLogger.flush();
     if (!mounted) return;
-    if (widget.firstLaunch) {
-      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomeShell()));
-    } else {
-      Navigator.of(context).pop();
+    Navigator.of(context).pop();
+  }
+
+  /// Déconnexion du compte : demande confirmation, puis retour à l'écran de connexion.
+  Future<void> _seDeconnecter() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Se déconnecter ?'),
+        content: const Text(
+          'Tes conversations, projets et cours seront retirés de cet appareil. '
+          'Ils restent sur le serveur : tu les retrouveras en te reconnectant.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Se déconnecter')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await Compte.fermer();
+    navKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const ConnexionScreen()), (_) => false);
+  }
+
+  /// Bloc « Compte » des réglages : qui est connecté, et le bouton pour se déconnecter.
+  /// Avec l'ancien code d'accès : une invitation à créer son compte.
+  Widget _blocCompte(BuildContext context, TextStyle titre) {
+    final sv = context.sv;
+    if (_avecCompte) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Connecté en tant que ${s.prenom}', style: titre),
+          const SizedBox(height: 4),
+          Text('Compte : ${s.email}', style: TextStyle(color: sv.inkMuted)),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _seDeconnecter,
+            icon: const Icon(Icons.logout),
+            label: const Text('Se déconnecter'),
+          ),
+        ]),
+      );
     }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Connecté en tant que ${s.prenom}', style: titre),
+        const SizedBox(height: 4),
+        Text(
+          'Tu utilises encore l\'ancien code d\'accès. Crée ton compte (adresse mail + mot de passe) : '
+          'tu retrouveras les mêmes conversations, et le code ne servira plus.',
+          style: TextStyle(color: sv.inkMuted, height: 1.4),
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnexionScreen(creation: true))),
+            style: FilledButton.styleFrom(backgroundColor: sv.teal),
+            child: const Text('Créer mon compte'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnexionScreen())),
+            child: const Text('J\'ai déjà un compte'),
+          ),
+        ]),
+      ]),
+    );
   }
 
   /// Envoie une ligne de test dans la Google Sheet (avec ou sans serveur) et, si ça
@@ -233,27 +303,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     const titre = TextStyle(fontWeight: FontWeight.w700, fontSize: 16);
     return Scaffold(
-      appBar: widget.firstLaunch ? null : AppBar(title: const Text('Réglages')),
-      body: widget.firstLaunch
-          ? _connexion(context)
-          : Center(
+      appBar: AppBar(title: const Text('Réglages')),
+      body: Center(
               // Sur ordinateur, une colonne de lecture confortable au lieu de toute la largeur.
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: ListView(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewPadding.bottom),
         children: [
-          // Avec un code d'accès, le prénom vient du compte : rien à demander.
-          if (s.code.isEmpty) ...[
+          // Une fois connecté, le prénom vient du compte : rien à demander.
+          if (!_connecte) ...[
             const Text('L\'élève', style: titre),
             const SizedBox(height: 8),
             _field(prenom, 'Prénom'),
             _field(profil, 'Profil', hint: 'ex. élève de 4e, aime les exemples concrets', lines: 2),
           ] else
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text('Connecté en tant que ${s.prenom}', style: titre),
-            ),
+            _blocCompte(context, titre),
           // Les connexions (clé Claude, agent vocal, journal) sont masquées :
           // repliées une fois réglées, et jamais affichées en clair.
           Theme(
@@ -266,14 +331,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 !_toutBranche
                     ? 'À remplir une fois par un parent : ${_manquants.join(', ')}.'
                     // Le journal en panne se voit même section repliée.
-                    : (s.code.isNotEmpty && (SheetLogger.dernierEnvoiOk == false || journalEnAttente > 0))
+                    : (_connecte && (SheetLogger.dernierEnvoiOk == false || journalEnAttente > 0))
                         ? _etatJournal
                         : '✅ Tout est branché : rien à faire ici.',
               ),
               children: [
                 const SizedBox(height: 8),
-                _field(code, 'Code d\'accès', hint: 'donné par papa', secret: true),
-                if (s.code.isNotEmpty)
+                // Le code d'accès n'est plus demandé une fois connecté avec un compte.
+                if (!_avecCompte) _field(code, 'Code d\'accès', hint: 'donné par papa', secret: true),
+                if (_connecte)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: ListenableBuilder(
@@ -281,7 +347,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       builder: (context, _) => Text(
                         [
                           if (infosServeur != null)
-                            'Dépensé aujourd\'hui (téléphone + web) : ${(infosServeur!['depenseJour'] as num).toStringAsFixed(2)} \$'
+                            'Dépensé aujourd\'hui par ce compte (téléphone + web) : ${(infosServeur!['depenseJour'] as num).toStringAsFixed(2)} \$'
                                 ' sur ${(infosServeur!['plafond'] as num).toStringAsFixed(2)} \$',
                           Synchro.instance.erreur != null
                               ? '⚠️ Synchro : ${Synchro.instance.erreur}'
@@ -291,9 +357,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
-                if (s.code.isNotEmpty) _blocJournal(context),
+                if (_connecte) _blocJournal(context),
                 // Ancien mode, sans serveur (téléphone seulement).
-                if (!kIsWeb && s.code.isEmpty) ...[
+                if (!kIsWeb && !_connecte) ...[
                   _field(claudeKey, 'Clé API Claude (sans code d\'accès)', hint: 'sk-ant-…', secret: true),
                   _field(agentId, 'ID de l\'agent vocal', hint: 'agent_…', secret: true),
                   _field(
@@ -341,43 +407,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
-    );
-  }
-
-  /// Écran de connexion (premier lancement) : juste le code, au centre, comme une page de connexion.
-  Widget _connexion(BuildContext context) {
-    final sv = context.sv;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Center(child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/logo.png', width: 64))),
-            const SizedBox(height: 20),
-            Text('Nanoune AI',
-                textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: sv.ink)),
-            const SizedBox(height: 8),
-            Text('Tape ton code d\'accès pour retrouver tes conversations.',
-                textAlign: TextAlign.center, style: TextStyle(color: sv.inkMuted, fontSize: 15)),
-            const SizedBox(height: 28),
-            TextField(
-              controller: code,
-              autofocus: true,
-              obscureText: true,
-              textInputAction: TextInputAction.go,
-              onSubmitted: (_) => _save(), // Entrée = se connecter
-              decoration: const InputDecoration(labelText: 'Code d\'accès', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _save,
-              style: FilledButton.styleFrom(backgroundColor: sv.teal, padding: const EdgeInsets.all(18)),
-              child: const Text('Se connecter'),
-            ),
-          ]),
-        ),
-      ),
     );
   }
 }
