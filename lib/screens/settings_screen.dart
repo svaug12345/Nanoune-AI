@@ -149,6 +149,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       }
     }
+    // « À propos de moi » : avec un compte, c'est le serveur qui le garde.
+    if (_avecCompte && profil.text.trim() != s.profil) {
+      try {
+        await Serveur.ecrireContexte(profil.text.trim());
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('⚠️ $e')));
+        return;
+      }
+    }
     final err = _verifierUrl();
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('⚠️ $err')));
@@ -205,8 +214,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Connecté en tant que ${s.prenom}', style: titre),
           const SizedBox(height: 4),
-          Text('Compte : ${s.email}', style: TextStyle(color: sv.inkMuted)),
+          Text(
+            'Compte : ${s.email}'
+            '${s.role.isEmpty ? '' : ' · ${s.role}'}${s.classe.isEmpty ? '' : ' · ${s.classe}'}',
+            style: TextStyle(color: sv.inkMuted),
+          ),
           const SizedBox(height: 8),
+          // 1.11.0 : « À propos de moi », gardé par le serveur (le même sur le téléphone et le web).
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: TextField(
+              controller: profil,
+              minLines: 2,
+              maxLines: 6,
+              maxLength: 4000,
+              decoration: const InputDecoration(
+                labelText: 'À propos de moi',
+                hintText: 'ex. j\'aime les exemples concrets, je suis plus à l\'aise à l\'oral',
+                helperText: 'Ce que le prof doit savoir pour mieux t\'aider.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ),
           OutlinedButton.icon(
             onPressed: _seDeconnecter,
             icon: const Icon(Icons.logout),

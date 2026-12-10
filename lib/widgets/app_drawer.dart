@@ -5,6 +5,8 @@ import '../screens/brevet_screen.dart';
 import '../screens/langues_screen.dart';
 import '../screens/projets_screen.dart';
 import '../screens/cours_screen.dart';
+import '../screens/enfant_screen.dart';
+import '../screens/famille_screen.dart';
 import '../screens/historique_screen.dart' show TranscriptScreen;
 import '../screens/orientation_screen.dart';
 import '../screens/programme_screen.dart';
@@ -62,6 +64,7 @@ class _AppDrawerState extends State<AppDrawer> {
     // On recharge la liste quand une conversation change ici (Store.revision)
     // ou arrive d'un autre appareil (Synchro). Pas à chaque mot de la réponse.
     Store.revision.addListener(_charger);
+    Settings.instance.addListener(_reglages); // rôle, classe, enfants (1.11.0)
     Synchro.instance.addListener(_charger);
     ChatController.instance.addListener(_selection);
     _ouverte = ChatController.instance.conv?.id;
@@ -71,9 +74,14 @@ class _AppDrawerState extends State<AppDrawer> {
   @override
   void dispose() {
     Store.revision.removeListener(_charger);
+    Settings.instance.removeListener(_reglages);
     Synchro.instance.removeListener(_charger);
     ChatController.instance.removeListener(_selection);
     super.dispose();
+  }
+
+  void _reglages() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _charger() async {
@@ -149,12 +157,29 @@ class _AppDrawerState extends State<AppDrawer> {
           // Tout le reste défile ensemble : focus brevet, projets, récents.
           Expanded(
             child: ListView(padding: EdgeInsets.zero, children: [
-              _titreRepliable(context, 'Focus brevet', _focusOuvert, () => setState(() => _focusOuvert = !_focusOuvert)),
+              // 1.11.0 : un parent retrouve ici ses enfants (lecture seule), et le compte
+              // qui gère la famille l'écran « Famille ».
+              if (s.enfants.isNotEmpty) ...[
+                _titre(context, 'Mes enfants'),
+                for (final e in s.enfants)
+                  _Item(
+                    icon: Icons.visibility_outlined,
+                    label: '${e['prenom']}${(e['classe'] ?? '').toString().isEmpty ? '' : ' · ${e['classe']}'}',
+                    onTap: () => _ouvrir(context, EnfantScreen(email: e['email'].toString(), prenom: e['prenom'].toString())),
+                  ),
+              ],
+              if (s.admin)
+                _Item(icon: Icons.family_restroom, label: 'Famille', onTap: () => _ouvrir(context, const FamilleScreen())),
+              // Le brevet et le programme de 3e ne sont proposés qu'aux élèves de 3e.
+              _titreRepliable(context, s.enTroisieme ? 'Focus brevet' : 'Mes révisions', _focusOuvert,
+                  () => setState(() => _focusOuvert = !_focusOuvert)),
               if (_focusOuvert) ...[
                 _Item(icon: Icons.menu_book_outlined, label: 'Mes cours', onTap: () => _ouvrir(context, const CoursScreen())),
                 _Item(icon: Icons.psychology_outlined, label: 'Réviser', onTap: () => _ouvrir(context, const ReviserScreen())),
-                _Item(icon: Icons.school_outlined, label: 'Brevet', onTap: () => _ouvrir(context, const BrevetScreen())),
-                _Item(icon: Icons.map_outlined, label: 'Programme de 3e', onTap: () => _ouvrir(context, const ProgrammeScreen())),
+                if (s.enTroisieme) ...[
+                  _Item(icon: Icons.school_outlined, label: 'Brevet', onTap: () => _ouvrir(context, const BrevetScreen())),
+                  _Item(icon: Icons.map_outlined, label: 'Programme de 3e', onTap: () => _ouvrir(context, const ProgrammeScreen())),
+                ],
                 _Item(icon: Icons.translate, label: 'Langues', onTap: () => _ouvrir(context, const LanguesScreen())),
               ],
               // 1.9.0 : Orientation, hors de « Focus brevet » pour rester visible même section repliée.

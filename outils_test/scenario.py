@@ -5,7 +5,7 @@
 # 1.10.0 : à la fin, déconnexion, mauvais mot de passe, mot de passe oublié (lien du mail),
 # reconnexion, puis l'ancien code d'accès ; et vérification du journal (colonne « Compte »).
 # Affiche la console du navigateur et l'arbre d'accessibilité pour comprendre ce qui se passe.
-import asyncio, json, os, re, sys, urllib.parse, urllib.request
+import asyncio, json, os, re, sys, urllib.error, urllib.parse, urllib.request
 from playwright.async_api import async_playwright
 
 URL = sys.argv[1]
@@ -100,7 +100,8 @@ async def main():
         async def envoyer(texte, avec_entree=True):
             boite = page.get_by_role('textbox').last
             await boite.click()
-            await page.keyboard.type(texte)
+            await page.wait_for_timeout(500)  # le temps que le champ prenne la main (sinon les 1res lettres se perdent)
+            await page.keyboard.type(texte, delay=30)
             await page.wait_for_timeout(300)
             await page.keyboard.press('Enter')
             await page.wait_for_timeout(4000)
@@ -232,7 +233,7 @@ async def main():
         await page.keyboard.press('Enter')
         await page.wait_for_timeout(6000)
         await etat(page, 'après reconnexion avec le nouveau mot de passe')
-        await voir(page, 'message bis', 'reconnexion')  # les conversations sont revenues
+        await voir(page, 'sage bis', 'reconnexion')  # les conversations sont revenues
 
         # ---- Journal : chaque ligne porte l'adresse du compte ----
         lignes = faux('/journal')
@@ -255,7 +256,7 @@ async def main():
         await remplir(page, 'Mot de passe', MDP3)
         await page.keyboard.press('Enter')
         await page.wait_for_timeout(6000)
-        await voir(page, 'message bis', 'apres-session-expiree')
+        await voir(page, 'sage bis', 'apres-session-expiree')
 
         # ---- L'ancien code d'accès marche encore, et ouvre les mêmes conversations ----
         await se_deconnecter()
@@ -264,9 +265,92 @@ async def main():
         await remplir(page, "Code d'accès", 'test')
         await page.keyboard.press('Enter')
         await page.wait_for_timeout(6000)
-        await voir(page, 'message bis', 'ancien-code')
+        await voir(page, 'sage bis', 'ancien-code')
         await ouvrir_reglages()
         await voir(page, 'Tu utilises encore', 'reglages-ancien-code')
+
+        # ---- 1.11.0 : famille. Papa (parent, gère la famille) regarde l'espace de Nanon ----
+        PAPA, MDP_PAPA = 'papa@example.com', 'castor-jaune-55'
+        def relais(chemin, corps, jeton=None, methode='POST', entetes=None):
+            h = {'content-type': 'application/json', **(entetes or {})}
+            if jeton: h['authorization'] = 'Bearer ' + jeton
+            req = urllib.request.Request(RELAIS + chemin, data=json.dumps(corps).encode() if corps is not None else None, headers=h, method=methode)
+            try:
+                with urllib.request.urlopen(req, timeout=20) as r: return r.status, json.loads(r.read() or b'{}')
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read() or b'{}')
+        # Le compte de papa est créé directement auprès du relais (son code arrive au faux Resend).
+        avant = faux('/dernier-mail')
+        assert relais('/compte/creer', {'email': PAPA, 'motDePasse': MDP_PAPA})[0] == 200
+        mail = await mail_suivant(page, avant)
+        st, session = relais('/compte/confirmer', {'email': PAPA, 'code': re.search(r'\b(\d{6})\b', mail['text']).group(1)})
+        assert st == 200, session
+        # Dans l'appli (encore ouverte avec l'ancien code) : « J'ai déjà un compte ».
+        await page.get_by_role('button', name="J'ai déjà un compte").click()
+        await page.wait_for_timeout(1000)
+        await remplir(page, 'Adresse mail', PAPA)
+        await remplir(page, 'Mot de passe', MDP_PAPA)
+        await page.keyboard.press('Enter')
+        await page.wait_for_timeout(7000)
+        await etat(page, 'papa connecté')
+        await voir(page, 'Mes enfants', 'parent-menu')
+        await voir(page, 'Famille')
+        assert 'sage bis' not in await page.locator('body').aria_snapshot(), 'papa ne doit pas voir les conversations de Nanon dans SON espace'
+        # L'espace de Nanon, en lecture seule.
+        await page.get_by_role('button', name='Nanon', exact=True).first.click()
+        await page.wait_for_timeout(3000)
+        await etat(page, 'espace de Nanon vu par papa')
+        await voir(page, 'Espace de Nanon')
+        await voir(page, 'Lecture seule', 'parent-espace-enfant')
+        await voir(page, 'sage bis')
+        await page.get_by_text('sage bis').first.click()
+        await page.wait_for_timeout(2500)
+        await etat(page, 'discussion de Nanon vue par papa')
+        await voir(page, 'Lecture seule', 'parent-discussion-enfant')
+        assert await page.get_by_role('textbox').count() == 0, 'aucune zone de saisie dans la vue du parent'
+        await page.go_back()
+        await page.wait_for_timeout(1500)
+        # Contexte : les indications de papa, que Nanon ne voit pas.
+        await page.get_by_role('tab', name='Contexte').click()
+        await page.wait_for_timeout(2000)
+        await voir(page, 'Nanon ne voit pas ce texte', 'parent-contexte')
+        await page.get_by_role('textbox').last.click()
+        await page.keyboard.type('Avancer par petites étapes en maths.')
+        await page.get_by_role('button', name='Enregistrer').click()
+        await voir(page, 'Enregistré')
+        # Vérification côté relais : papa le relit, Nanon ne le reçoit jamais.
+        st, c = relais('/contexte', None, session['jeton'], 'GET', {'x-enfant': ADRESSE})
+        assert st == 200 and 'petites étapes' in c.get('parent', ''), c
+        st, s_nanon = relais('/compte/connexion', {'email': ADRESSE, 'motDePasse': MDP3})
+        st, c = relais('/contexte', None, s_nanon['jeton'], 'GET')
+        assert st == 200 and 'parent' not in c and 'petites étapes' not in json.dumps(c), c
+        print('OK  contexte du parent : relu par papa, jamais envoyé à Nanon', flush=True)
+        # Même avec une appli modifiée, papa ne peut ni écrire ni faire parler Claude chez Nanon.
+        st, _ = relais('/claude', {'messages': []}, session['jeton'], 'POST', {'x-enfant': ADRESSE})
+        assert st == 403, st
+        print('OK  le relais refuse à papa de déclencher une conversation chez Nanon', flush=True)
+
+        # Écran « Famille » : papa invite Tom.
+        await page.get_by_role('button', name='Famille', exact=True).first.click()
+        await page.wait_for_timeout(2500)
+        await etat(page, 'écran Famille')
+        await voir(page, 'Foyer « Ma famille »', 'famille')
+        avant = faux('/dernier-mail')
+        await page.get_by_role('button', name="Inviter quelqu'un").click()
+        await page.wait_for_timeout(1200)
+        await remplir(page, 'Adresse mail', 'tom@example.com')
+        await remplir(page, 'Prénom', 'Tom')
+        await page.screenshot(path=f'{CAPTURES}/famille-invitation.png')
+        await page.get_by_role('button', name="Envoyer l'invitation").click()
+        await voir(page, 'Tom est invité(e)', 'famille-invite')
+        mail = await mail_suivant(page, avant)
+        assert mail['to'] == ['tom@example.com'] and 'Nanoune AI' in mail['text'], mail
+        await voir(page, 'tom@example.com')
+        await voir(page, 'compte pas encore créé')
+        # Tom peut maintenant créer son compte ; un inconnu toujours pas.
+        assert relais('/compte/creer', {'email': 'tom@example.com', 'motDePasse': MDP})[0] == 200
+        assert relais('/compte/creer', {'email': 'intrus@example.com', 'motDePasse': MDP})[0] == 403
+        print('OK  invitation : Tom peut créer son compte, un inconnu non', flush=True)
         print('\nSCÉNARIO RÉUSSI', flush=True)
         await nav.close()
 

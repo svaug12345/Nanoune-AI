@@ -32,7 +32,7 @@ Le **[+]** ouvre : Appareil photo, Photos, Fichiers (PDF, textes, images), Proje
 
 Chacun se connecte avec **son adresse mail et un mot de passe**, sur le téléphone comme sur le web. Tout est géré par le serveur (`worker/`) :
 
-- **Créer un compte** : seules les adresses de la liste `ADRESSES_AUTORISEES` le peuvent. Un code à 6 chiffres est envoyé par mail (service Resend, expéditeur `noreply@baiji.fr`) pour vérifier que l'adresse appartient bien à la personne.
+- **Créer un compte** : seules les personnes invitées le peuvent (voir « Famille » plus bas). Un code à 6 chiffres est envoyé par mail (service Resend, expéditeur `noreply@baiji.fr`) pour vérifier que l'adresse appartient bien à la personne.
 - **Mot de passe oublié** : un lien arrive par mail, valable 15 minutes, utilisable une seule fois. Il ouvre une page du serveur où l'on choisit le nouveau mot de passe ; tous les appareils sont alors déconnectés.
 - **Stockage** : les comptes sont dans un Durable Object Cloudflare « Comptes » avec sa base SQLite (`worker/src/comptes.js`). Les mots de passe sont hachés avec **scrypt** (jamais en clair) ; les jetons de session et de lien ne sont gardés que sous forme d'empreinte.
 - **Session** : un jeton aléatoire, gardé chiffré sur l'appareil, valable 30 jours (prolongé tant qu'on se sert de l'appli).
@@ -45,9 +45,18 @@ Réglages à poser à la main dans Cloudflare (Workers > nanoune-ai > Settings >
 | Secret | Contenu |
 |---|---|
 | `RESEND_API_KEY` | la clé API Resend (envoi des mails) |
-| `ADRESSES_AUTORISEES` | qui peut avoir un compte, et son coffre : `adresse=coffre, adresse=coffre` (sans guillemets ; majuscules indifférentes). Le coffre est le nom sous lequel les conversations sont rangées : `nanon` pour Nanon, pour qu'elle retrouve tout. |
+| `ADMINISTRATEUR` | (1.11.0) l'adresse mail du compte qui gère la famille : le seul à voir l'écran « Famille » |
+| `ADRESSES_AUTORISEES` | (ancien) `adresse=coffre, adresse=coffre`. Lu une seule fois, au premier démarrage de la 1.11.0, pour remplir la liste des membres ; ensuite il ne sert plus. |
 
-Pour **ajouter ou retirer quelqu'un** : modifier le secret `ADRESSES_AUTORISEES` dans Cloudflare (il faut retaper la liste entière : un secret ne se relit pas). L'effet est immédiat, sans redéploiement ; retirer une adresse coupe aussi son accès.
+## Famille : parents et enfants (1.11.0)
+
+- **Qui peut se connecter** : les personnes de la liste des membres, gardée par le serveur (table `membres` de `worker/src/comptes.js`). Elle se gère **depuis l'appli**, écran « Famille » (menu latéral), réservé au compte `ADMINISTRATEUR` : inviter (un mail part), changer le rôle, la classe, le plafond de dépense, retirer l'accès. Plus besoin de passer par Cloudflare.
+- **Foyers** : chaque personne appartient à un foyer. Un parent ne voit que les enfants de **son** foyer ; les foyers ne se voient pas entre eux.
+- **Parent** : il garde son propre espace (ses conversations) et trouve dans le menu « Mes enfants ». L'espace d'un enfant s'ouvre en **lecture seule** : discussions, cours, projets. Le serveur refuse toute écriture et tout appel à Claude faits avec l'en-tête `X-Enfant` : même une appli modifiée ne peut rien déclencher. Rien n'est copié sur l'appareil du parent, et rien ne le signale dans l'appli de l'enfant.
+- **Contextes** : le parent écrit des indications pour le prof (onglet « Contexte » de l'espace de l'enfant) ; elles restent sur le serveur et ne sont **jamais envoyées à l'appli de l'enfant**. L'enfant écrit « À propos de moi » dans ses réglages ; son parent peut le lire. Le serveur ajoute les deux aux consignes envoyées à Claude, avec l'ordre de ne pas citer les indications des parents.
+- **Classe** : indiquée par le parent ou à l'invitation. Le prof s'y adapte ; « Brevet » et « Programme de 3e » ne sont proposés qu'aux élèves de 3e (ou tant que la classe n'est pas précisée).
+- **Plafond** : par compte, réglé dans l'écran « Famille » (vide = le plafond habituel `PLAFOND_JOUR`, 0 = sans limite).
+- **Ancien code d'accès** : ni rôle ni famille ; il ouvre seulement son coffre, comme avant.
 
 Tests (sans rien appeler de réel) : `outils_test/test_comptes.py` (le serveur) et `outils_test/scenario.py` (l'appli web dans un navigateur), lancés par `.github/workflows/test-web.yml`.
 
@@ -120,6 +129,8 @@ lib/
   services/serveur.dart      appels au serveur (worker/)
   services/compte.dart       ouverture et fermeture de session sur l'appareil
   screens/connexion_screen.dart  écran de connexion (compte, création, mot de passe oublié)
+  screens/enfant_screen.dart  espace d'un enfant vu par son parent (lecture seule) et contexte
+  screens/famille_screen.dart écran « Famille » : inviter, rôles, classes, plafonds
   services/synchro.dart      synchronisation téléphone / web
   services/medias.dart       photos et fichiers (références « m:… »)
   services/plateforme/       stockage et client HTTP (téléphone ou navigateur)
@@ -136,7 +147,7 @@ lib/
 assets/icon/                 logo et icône (régénérer : dart run flutter_launcher_icons)
 google-sheet/Code.gs         script à coller dans la Google Sheet
 worker/src/index.js          serveur : relais Claude, journal, coffres, routes /compte/…
-worker/src/comptes.js        comptes, mots de passe hachés, sessions, liens à usage unique
+worker/src/comptes.js        comptes, membres et foyers, mots de passe hachés, sessions, liens à usage unique
 worker/src/pages.js          mails (Resend) et page « nouveau mot de passe »
 outils_test/                 faux services et tests (serveur et appli web)
 version-web/                 première version (appli web + serveur Node)

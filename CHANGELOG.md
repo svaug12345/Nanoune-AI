@@ -3,6 +3,12 @@
 Le robot GitHub (.github/workflows/publier.yml) reprend la section de la version publiée
 comme notes de la release : c'est ce texte que Nanon voit quand l'appli propose la mise à jour.
 
+## 1.11.0
+- 👨‍👩‍👧 Comptes parent et enfant : un parent garde son propre espace et peut ouvrir celui de son enfant en lecture seule (discussions, cours, projets), sans pouvoir écrire à sa place.
+- 🤫 Contexte : le parent donne au prof des indications que l'enfant ne voit pas ; chacun peut aussi écrire « À propos de moi » dans ses réglages.
+- 🏫 Classe par élève : le prof s'adapte à la classe ; « Brevet » et « Programme de 3e » ne sont proposés qu'aux élèves de 3e.
+- ✉️ Écran « Famille » (compte qui gère la famille) : inviter quelqu'un par mail, choisir parent ou enfant, son foyer et sa dépense maximale par jour, ou retirer un accès.
+
 ## 1.10.0
 - 🔐 Une vraie connexion : crée ton compte avec ton adresse mail et un mot de passe (un code reçu par mail vérifie que l'adresse est la tienne), sur le téléphone comme sur le web.
 - 📧 Mot de passe oublié : un lien arrive par mail, valable 15 minutes et utilisable une seule fois.
