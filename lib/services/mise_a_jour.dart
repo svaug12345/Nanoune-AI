@@ -8,6 +8,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'settings.dart';
+
 /// Une version publiée sur GitHub.
 class Version {
   final String numero; // ex. 1.4.0
@@ -76,7 +78,11 @@ class MiseAJour {
       builder: (c) => AlertDialog(
         title: Text('Nouvelle version ${v.numero}'),
         content: SingleChildScrollView(
-          child: Text(v.notes.isEmpty ? 'Une nouvelle version de Nanoune AI est disponible.' : v.notes),
+          // 1.11.1 : le détail des nouveautés n'est montré qu'aux parents. Un enfant (ou
+          // l'ancien code d'accès) voit seulement qu'une mise à jour est disponible.
+          child: Text(v.notes.isEmpty || Settings.instance.role != 'parent'
+              ? 'Une nouvelle version de Nanoune AI est disponible.'
+              : v.notes),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Plus tard')),
